@@ -56,14 +56,18 @@ function taxi_trip_row(array $r, array $advanceOn = []): array {
     $fuel = (float) $r['cng_amount'] + (float) $r['petrol_amount'];
     $share = round($earning * (float) $r['share_pct'] / 100, 2);
     $parking = (float) ($r['parking'] ?? 0);
-    $cash = round(max(0, (float) $r['payout'] - ((float) $r['online_transfer'] + $parking)), 2); // cash to collect = payout - (online + parking)
+    $cng2 = (float) ($r['cng2_amount'] ?? 0); // the day's second CNG fill, paid by the driver from the trip money (the first is paid by the owner by UPI)
+    $tollCash = (float) ($r['toll_cash'] ?? 0); $tollOnline = (float) ($r['toll_online'] ?? 0); // toll taken back from the customer: not earning, handed over with the day's cash / online
+    $cash = round(max(0, (float) $r['payout'] - ((float) $r['online_transfer'] + $parking + $cng2)) + $tollCash, 2); // cash to collect = payout - (online + parking + CNG the driver paid) + toll received in cash
     $received = $cash; // cash received is always the same as cash to collect
     return [
         'id' => (int) $r['id'], 'trip_date' => $r['trip_date'], 'driver_id' => (int) $r['driver_id'], 'vehicle_id' => $r['vehicle_id'] === null ? null : (int) $r['vehicle_id'],
         'shift' => $r['shift'], 'in_time' => $r['in_time'], 'out_time' => $r['out_time'],
         'start_km' => $r['start_km'] === null ? null : (float) $r['start_km'], 'end_km' => $r['end_km'] === null ? null : (float) $r['end_km'],
         'km' => $r['start_km'] !== null && $r['end_km'] !== null ? round((float) $r['end_km'] - (float) $r['start_km'], 1) : 0.0,
-        'cng_kg' => (float) $r['cng_kg'], 'cng_amount' => (float) $r['cng_amount'], 'petrol_ltr' => (float) $r['petrol_ltr'], 'petrol_amount' => (float) $r['petrol_amount'],
+        'cng_kg' => (float) $r['cng_kg'], 'cng_amount' => (float) $r['cng_amount'],
+        'toll_cash' => $tollCash, 'toll_online' => $tollOnline, 'toll' => round($tollCash + $tollOnline, 2),
+        'cng2_kg' => (float) ($r['cng2_kg'] ?? 0), 'cng2_amount' => $cng2, 'cng1_kg' => round((float) $r['cng_kg'] - (float) ($r['cng2_kg'] ?? 0), 2), 'cng1_amount' => round((float) $r['cng_amount'] - $cng2, 2), 'petrol_ltr' => (float) $r['petrol_ltr'], 'petrol_amount' => (float) $r['petrol_amount'],
         'cash_received' => $received,
         'total_earning' => $earning, 'payout' => (float) $r['payout'], 'online_transfer' => (float) $r['online_transfer'], 'supplies' => (float) $r['supplies'], 'parking' => $parking, 'advance' => (float) ($advanceOn[$r['driver_id'] . '|' . $r['trip_date']] ?? 0), 'other_items' => json_decode((string) ($r['other_items'] ?? ''), true) ?: [],
         'share_pct' => (float) $r['share_pct'], 'on_leave' => (bool) $r['on_leave'], 'notes' => $r['notes'],
@@ -101,7 +105,8 @@ function taxi_set_day_advance(PDO $pdo, int $driverId, string $date, array $in, 
 }
 
 // ---- Pooja Taxi expenses, car by car (puncture, servicing, other). They feed the net profit.
-const TAXI_EXPENSE_CATEGORIES = ['Puncture', 'Servicing', 'Other'];
+const TAXI_EXPENSE_CATEGORIES = ['Servicing', 'Repairs', 'Puncture', 'Insurance', 'Permit', 'Road Tax & Fitness', 'Other'];
+const TAXI_MAX_SPREAD = 36; // months an expense can be spread over
 
 function taxi_expense_clean(PDO $pdo, array $in): array {
     $date = trim((string) ($in['expense_date'] ?? ''));
@@ -110,22 +115,61 @@ function taxi_expense_clean(PDO $pdo, array $in): array {
     $v = $pdo->prepare('SELECT 1 FROM taxi_vehicles WHERE id = ?'); $v->execute([(int) ($in['vehicle_id'] ?? 0)]);
     if (!$v->fetch()) fail('Choose the car', 422);
     $cat = (string) ($in['category'] ?? '');
-    if (!in_array($cat, TAXI_EXPENSE_CATEGORIES, true)) fail('Choose Puncture, Servicing or Other', 422);
+    if (!in_array($cat, TAXI_EXPENSE_CATEGORIES, true)) fail('Choose the kind of expense from the list', 422);
     $item = trim((string) ($in['item'] ?? ''));
     if (mb_strlen($item) > 120) fail('The description is too long (120 characters)', 422);
     if ($cat === 'Other' && $item === '') fail('Say what the expense was', 422);
     $amt = $in['amount'] ?? null;
     if (!is_numeric($amt) || $amt <= 0 || $amt > 10000000) fail('Enter a valid amount', 422);
-    return [$date, (int) $in['vehicle_id'], $cat, $item, round((float) $amt, 2)];
+    $spread = (int) ($in['spread_months'] ?? 1);
+    if ($spread < 1 || $spread > TAXI_MAX_SPREAD) fail('Spread over 1 to ' . TAXI_MAX_SPREAD . ' months', 422);
+    $nd = trim((string) ($in['next_due_date'] ?? ''));
+    if ($nd !== '' && (!cw_valid_date($nd) || $nd < $date)) fail('The next due date must be a valid date after the expense date', 422);
+    $nk = ($in['next_due_km'] ?? '') === '' ? null : $in['next_due_km'];
+    if ($nk !== null && (!is_numeric($nk) || $nk <= 0 || $nk > 100000000)) fail('Enter a valid next due km', 422);
+    return [$date, (int) $in['vehicle_id'], $cat, $item, round((float) $amt, 2), $spread, $nd === '' ? null : $nd, $nk === null ? null : round((float) $nk, 1)];
+}
+
+// The part of each expense that counts in one month. An expense spread over N months counts amount/N in the month it is paid and the
+// N-1 months after it (the last month takes the rounding), so a yearly insurance does not wreck a single month's profit.
+function taxi_expense_shares(PDO $pdo, string $from, ?int $vehicleId = null): array {
+    $to = date('Y-m-t', strtotime($from));
+    $lower = date('Y-m-01', strtotime("$from -" . (TAXI_MAX_SPREAD - 1) . ' months'));
+    $q = 'SELECT e.id, e.expense_date, e.vehicle_id, e.category, e.item, e.amount, e.spread_months, v.code AS car_code FROM taxi_expenses e JOIN taxi_vehicles v ON v.id = e.vehicle_id WHERE e.expense_date >= ? AND e.expense_date <= ?';
+    $args = [$lower, $to];
+    if ($vehicleId) { $q .= ' AND e.vehicle_id = ?'; $args[] = $vehicleId; }
+    $st = $pdo->prepare($q . ' ORDER BY e.expense_date DESC, e.id DESC'); $st->execute($args);
+    $idx = fn(string $d) => (int) substr($d, 0, 4) * 12 + (int) substr($d, 5, 2);
+    $out = [];
+    foreach ($st->fetchAll() as $r) {
+        $n = max(1, (int) $r['spread_months']);
+        $k = $idx($from) - $idx($r['expense_date']);
+        if ($k < 0 || $k >= $n) continue;
+        $amount = (float) $r['amount'];
+        $base = round($amount / $n, 2);
+        $out[] = ['id' => (int) $r['id'], 'date' => $r['expense_date'], 'vehicle_id' => (int) $r['vehicle_id'], 'car_code' => $r['car_code'], 'category' => $r['category'], 'item' => $r['item'],
+            'amount' => $k === $n - 1 ? round($amount - $base * ($n - 1), 2) : $base, 'full_amount' => $amount, 'spread_months' => $n, 'month_no' => $k + 1];
+    }
+    return $out;
+}
+
+// An expense with a "next due" also goes into the vehicle's service log (cost kept for reference only: the log is not counted in profit),
+// so the due reminders in the Vehicles tab pick it up without a second entry.
+function taxi_expense_sync_due(PDO $pdo, int $expenseId, array $v, ?int $userId): void {
+    [$date, $vehicleId, $cat, $item, $amount, , $nextDate, $nextKm] = $v;
+    $pdo->prepare('DELETE FROM taxi_vehicle_services WHERE expense_id = ?')->execute([$expenseId]);
+    if ($nextDate === null && $nextKm === null) return;
+    $pdo->prepare('INSERT INTO taxi_vehicle_services (vehicle_id, service_date, kind, odometer_km, cost, vendor, description, next_due_date, next_due_km, created_by, expense_id) VALUES (?,?,?,NULL,?,?,?,?,?,?,?)')
+        ->execute([$vehicleId, $date, $cat, $amount, '', $item !== '' ? $item : 'Entered under Expenses', $nextDate, $nextKm, $userId, $expenseId]);
 }
 
 function taxi_expense_rows(PDO $pdo, string $from, string $to, ?int $vehicleId = null): array {
-    $q = 'SELECT e.id, e.expense_date, e.vehicle_id, e.category, e.item, e.amount, v.code AS car_code FROM taxi_expenses e JOIN taxi_vehicles v ON v.id = e.vehicle_id WHERE e.expense_date >= ? AND e.expense_date <= ?';
+    $q = 'SELECT e.id, e.expense_date, e.vehicle_id, e.category, e.item, e.amount, e.spread_months, e.next_due_date, e.next_due_km, v.code AS car_code FROM taxi_expenses e JOIN taxi_vehicles v ON v.id = e.vehicle_id WHERE e.expense_date >= ? AND e.expense_date <= ?';
     $args = [$from, $to];
     if ($vehicleId) { $q .= ' AND e.vehicle_id = ?'; $args[] = $vehicleId; }
     $st = $pdo->prepare($q . ' ORDER BY e.expense_date DESC, e.id DESC'); $st->execute($args);
     return array_map(fn($r) => ['id' => (int) $r['id'], 'date' => $r['expense_date'], 'vehicle_id' => (int) $r['vehicle_id'], 'car_code' => $r['car_code'],
-        'category' => $r['category'], 'item' => $r['item'], 'amount' => (float) $r['amount']], $st->fetchAll());
+        'category' => $r['category'], 'item' => $r['item'], 'amount' => (float) $r['amount'], 'spread_months' => (int) $r['spread_months'], 'next_due_date' => $r['next_due_date'], 'next_due_km' => $r['next_due_km'] === null ? null : (float) $r['next_due_km']], $st->fetchAll());
 }
 
 // ---- Driver salary slip (Pooja Taxi): one car, one driver, one calendar month (1st to last day), paid on the 3rd of the next month.
@@ -195,17 +239,22 @@ function taxi_trip_clean(PDO $pdo, array $in): array {
     $payout = taxi_num($in['payout'] ?? 0, 'payout');
     $online = taxi_num($in['online_transfer'] ?? 0, 'online transfer');
     $parking = taxi_num($in['parking'] ?? 0, 'parking');
-    if ($payout > 0 && $online + $parking > $payout) fail('Online transfer plus parking cannot be more than the payout', 422); // payout may still be empty while the day is being filled in
+    $tollCash = taxi_num($in['toll_cash'] ?? 0, 'toll received in cash');
+    $tollOnline = taxi_num($in['toll_online'] ?? 0, 'toll received online');
+    $cng2Amt = taxi_num($in['cng2_amount'] ?? 0, 'second CNG fill amount');
+    $cng2Kg = taxi_num($in['cng2_kg'] ?? 0, 'second CNG fill quantity', 1000);
+    if ($cng2Amt > taxi_num($in['cng_amount'] ?? 0, 'CNG amount') || $cng2Kg > taxi_num($in['cng_kg'] ?? 0, 'CNG quantity', 1000)) fail('The second CNG fill cannot be more than the day\'s total CNG', 422);
+    if ($payout > 0 && $online + $parking + $cng2Amt > $payout) fail('Online transfer, parking and the CNG the driver paid cannot be more than the payout', 422); // payout may still be empty while the day is being filled in
     $received = null; // cash received is not typed in: it always equals cash to collect
     if ($leave) { // a leave day has no run, earning or fuel
-        return [$date, (int) $d['id'], $vehicleId, $shift, '', '', null, null, 0, 0, 0, 0, 0, 0, 0, 0, '', (float) $d['share_pct'], null, 1, $notes, 0.0];
+        return [$date, (int) $d['id'], $vehicleId, $shift, '', '', null, null, 0, 0, 0, 0, 0, 0, 0, 0, '', (float) $d['share_pct'], null, 1, $notes, 0.0, 0, 0, 0, 0];
     }
     // other expenses: a list of items, or (older callers) a single amount
     if (array_key_exists('other_items', $in)) { [$items, $suppliesTotal] = taxi_other_items($in['other_items']); }
     else { $items = []; $suppliesTotal = taxi_num($in['supplies'] ?? 0, 'other expenses'); }
     return [$date, (int) $d['id'], $vehicleId, $shift, taxi_time($in['in_time'] ?? '', 'in time'), taxi_time($in['out_time'] ?? '', 'out time'), $start, $end,
         taxi_num($in['cng_kg'] ?? 0, 'CNG quantity', 1000), taxi_num($in['cng_amount'] ?? 0, 'CNG amount'), taxi_num($in['petrol_ltr'] ?? 0, 'petrol litres', 1000), taxi_num($in['petrol_amount'] ?? 0, 'petrol amount'),
-        $earning, $payout, $online, $suppliesTotal, $items ? json_encode($items, JSON_UNESCAPED_UNICODE) : '', (float) $d['share_pct'], $received, 0, $notes, $parking];
+        $earning, $payout, $online, $suppliesTotal, $items ? json_encode($items, JSON_UNESCAPED_UNICODE) : '', (float) $d['share_pct'], $received, 0, $notes, $parking, $cng2Kg, $cng2Amt, $tollCash, $tollOnline];
 }
 
 // ?from=&to= (reports) or ?month= (dashboard)
@@ -430,13 +479,13 @@ function taxi_route(string $method, string $path, array $user): void {
         $adv = taxi_advances_by_day($pdo);
         json_out(['trips' => array_map(fn($r) => taxi_trip_row($r, $adv), $st->fetchAll())]);
     }
-    $cols = 'trip_date,driver_id,vehicle_id,shift,in_time,out_time,start_km,end_km,cng_kg,cng_amount,petrol_ltr,petrol_amount,total_earning,payout,online_transfer,supplies,other_items,share_pct,cash_received,on_leave,notes,parking';
+    $cols = 'trip_date,driver_id,vehicle_id,shift,in_time,out_time,start_km,end_km,cng_kg,cng_amount,petrol_ltr,petrol_amount,total_earning,payout,online_transfer,supplies,other_items,share_pct,cash_received,on_leave,notes,parking,cng2_kg,cng2_amount,toll_cash,toll_online';
     if ($method === 'POST' && $path === 'taxi/trips') {
         $b = body();
         $v = taxi_trip_clean($pdo, $b);
         $dup = $pdo->prepare('SELECT 1 FROM taxi_trips WHERE driver_id = ? AND trip_date = ?'); $dup->execute([$v[1], $v[0]]);
         if ($dup->fetch()) fail($admin ? 'This driver already has an entry for that day. Edit it instead.' : 'An entry for this driver on that day is already saved and locked. Ask the admin to change it.', 409);
-        $pdo->prepare("INSERT INTO taxi_trips ($cols,created_by) VALUES (" . implode(',', array_fill(0, 23, '?')) . ')')->execute([...$v, $user['id']]);
+        $pdo->prepare("INSERT INTO taxi_trips ($cols,created_by) VALUES (" . implode(',', array_fill(0, 27, '?')) . ')')->execute([...$v, $user['id']]);
         $newId = (int) $pdo->lastInsertId();
         taxi_set_day_advance($pdo, (int) $v[1], $v[0], $b, (int) $user['id']);
         $st = $pdo->prepare('SELECT * FROM taxi_trips WHERE id = ?'); $st->execute([$newId]);
@@ -469,20 +518,50 @@ function taxi_route(string $method, string $path, array $user): void {
     if ($path === 'taxi/expenses' && $method === 'GET') {
         [$from, $to] = taxi_month_bounds((string) ($_GET['month'] ?? date('Y-m')));
         $rows = taxi_expense_rows($pdo, $from, $to, ((int) ($_GET['vehicle_id'] ?? 0)) ?: null);
-        json_out(['month' => substr($from, 0, 7), 'expenses' => $rows, 'categories' => TAXI_EXPENSE_CATEGORIES, 'total' => round(array_sum(array_column($rows, 'amount')), 2)]);
+        $vid = ((int) ($_GET['vehicle_id'] ?? 0)) ?: null;
+        $counted = taxi_expense_shares($pdo, $from, $vid);
+        $byCar = [];
+        foreach ($counted as $c) $byCar[$c['vehicle_id']] = round(($byCar[$c['vehicle_id']] ?? 0) + $c['amount'], 2);
+        json_out(['month' => substr($from, 0, 7), 'expenses' => $rows, 'categories' => TAXI_EXPENSE_CATEGORIES, 'total' => round(array_sum(array_column($rows, 'amount')), 2),
+            'counted' => $counted, 'counted_total' => round(array_sum(array_column($counted, 'amount')), 2), 'counted_by_car' => $byCar]);
     }
     if ($path === 'taxi/expenses' && $method === 'POST') {
         $v = taxi_expense_clean($pdo, body());
-        $pdo->prepare('INSERT INTO taxi_expenses (expense_date, vehicle_id, category, item, amount, created_by) VALUES (?,?,?,?,?,?)')->execute([...$v, $user['id']]);
-        json_out(['id' => (int) $pdo->lastInsertId()], 201);
+        $pdo->prepare('INSERT INTO taxi_expenses (expense_date, vehicle_id, category, item, amount, spread_months, next_due_date, next_due_km, created_by) VALUES (?,?,?,?,?,?,?,?,?)')->execute([...$v, $user['id']]);
+        $newId = (int) $pdo->lastInsertId();
+        taxi_expense_sync_due($pdo, $newId, $v, (int) $user['id']);
+        json_out(['id' => $newId], 201);
     }
     if (preg_match('#^taxi/expenses/(\d+)$#', $path, $m) && in_array($method, ['PUT', 'DELETE'], true)) {
         if (!$admin) fail('Only the admin can change or remove an expense', 403);
         $st = $pdo->prepare('SELECT 1 FROM taxi_expenses WHERE id = ?'); $st->execute([(int) $m[1]]);
         if (!$st->fetch()) fail('Expense not found', 404);
-        if ($method === 'DELETE') { $pdo->prepare('DELETE FROM taxi_expenses WHERE id = ?')->execute([(int) $m[1]]); json_out(['ok' => true]); }
+        if ($method === 'DELETE') { $pdo->prepare('DELETE FROM taxi_vehicle_services WHERE expense_id = ?')->execute([(int) $m[1]]); $pdo->prepare('DELETE FROM taxi_expenses WHERE id = ?')->execute([(int) $m[1]]); json_out(['ok' => true]); }
         $v = taxi_expense_clean($pdo, body());
-        $pdo->prepare('UPDATE taxi_expenses SET expense_date=?, vehicle_id=?, category=?, item=?, amount=? WHERE id=?')->execute([...$v, (int) $m[1]]);
+        $pdo->prepare('UPDATE taxi_expenses SET expense_date=?, vehicle_id=?, category=?, item=?, amount=?, spread_months=?, next_due_date=?, next_due_km=? WHERE id=?')->execute([...$v, (int) $m[1]]);
+        taxi_expense_sync_due($pdo, (int) $m[1], $v, (int) $user['id']);
+        json_out(['ok' => true]);
+    }
+
+    // ---------------------------------------------------------------- FASTag recharges (the toll account of a car): owner and manager add, owner removes
+    if ($path === 'taxi/fastag' && $method === 'POST') {
+        $b = body();
+        $date = trim((string) ($b['recharge_date'] ?? ''));
+        if (!cw_valid_date($date) || $date > date('Y-m-d')) fail('Enter the date of the recharge (not in the future)', 422);
+        $vid = (int) ($b['vehicle_id'] ?? 0);
+        $c = $pdo->prepare('SELECT 1 FROM taxi_vehicles WHERE id = ?'); $c->execute([$vid]);
+        if (!$c->fetch()) fail('Choose the car', 422);
+        $amt = $b['amount'] ?? null;
+        if (!is_numeric($amt) || $amt <= 0 || $amt > 10000000) fail('Enter a valid recharge amount', 422);
+        $note = trim((string) ($b['note'] ?? ''));
+        if (mb_strlen($note) > 200) fail('The note is too long', 422);
+        $pdo->prepare('INSERT INTO taxi_fastag_recharges (vehicle_id, recharge_date, amount, note, created_by) VALUES (?,?,?,?,?)')->execute([$vid, $date, round((float) $amt, 2), $note, $user['id']]);
+        $GLOBALS['notify_text'] = 'added a FASTag recharge: ₹' . number_format((float) $amt, 0) . ' · ' . $date;
+        json_out(['id' => (int) $pdo->lastInsertId()], 201);
+    }
+    if ($method === 'DELETE' && preg_match('#^taxi/fastag/(\d+)$#', $path, $m)) {
+        if (!$admin) fail('Only the admin can remove a recharge', 403);
+        $pdo->prepare('DELETE FROM taxi_fastag_recharges WHERE id = ?')->execute([(int) $m[1]]);
         json_out(['ok' => true]);
     }
 
@@ -500,7 +579,7 @@ function taxi_route(string $method, string $path, array $user): void {
                 'total_earning' => (float) $t['total_earning'], 'payout' => (float) $t['payout'], 'cost' => (float) $t['cost'], 'profit' => (float) $t['gain']];
             $carsProfit += (float) $t['gain'];
         }
-        $exp = taxi_expense_rows($pdo, $from, $to);
+        $exp = taxi_expense_shares($pdo, $from); // each expense's share for this month (an expense spread over several months counts a part)
         $expTotal = round(array_sum(array_column($exp, 'amount')), 2);
         $byCar = []; $byCat = array_fill_keys(TAXI_EXPENSE_CATEGORIES, 0.0);
         foreach ($exp as $e) { $byCar[$e['vehicle_id']] = ($byCar[$e['vehicle_id']] ?? 0) + $e['amount']; $byCat[$e['category']] += $e['amount']; }

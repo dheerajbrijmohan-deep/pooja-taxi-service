@@ -12,7 +12,7 @@ const fld = "rounded-md border border-input bg-white px-3 py-1.5 text-sm font-se
 const COLS = [
   ["Out-Time", (r) => to12(r.out_time), "l"], ["In-Time", (r) => to12(r.in_time), "l"],
   ["Start", (r) => num(r.start_km), "r"], ["End", (r) => num(r.end_km), "r"], ["Total Run", (r) => num(r.km), "r b", "km"],
-  ["CNG ₹", (r) => rs(r.cng_amount), "r", "cng_amount"], ["Petrol ₹", (r) => rs(r.petrol_amount), "r", "petrol_amount"],
+  ["CNG ₹", (r) => rs(r.cng_amount), "r", "cng_amount"], ["CNG by Driver ₹", (r) => rs(r.cng2_amount), "r", "cng2_amount"], ["Toll ₹", (r) => rs(r.toll), "r", "toll"], ["Petrol ₹", (r) => rs(r.petrol_amount), "r", "petrol_amount"],
   ["Total Earning", (r) => rs(r.total_earning), "r b", "total_earning"], ["Payout", (r) => rs(r.payout), "r", "payout"], ["Online", (r) => rs(r.online_transfer), "r", "online_transfer"],
   ["Cash to Collect", (r) => rs(r.cash_to_collect), "r", "cash_to_collect"], ["Cash Received", (r) => rs(r.cash_received), "r", "cash_received"],
   ["Driver Earning", (r) => rs(r.driver_share), "r", "driver_share"], ["Other Exp.", (r) => rs(r.supplies), "r", "supplies"],

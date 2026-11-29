@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import TaxiLedgerForm from "../components/TaxiLedgerForm.jsx";
 import TaxiTripForm from "../components/TaxiTripForm.jsx";
+import FormModal from "../components/FormModal.jsx";
 import TaxiDayAllCars from "../components/TaxiDayAllCars.jsx";
 import { downloadExcel } from "../lib/exportExcel.js";
 import { fmtDate, money, to12, todayIST } from "../lib/format.js";
@@ -28,12 +29,14 @@ const COLS = (car, pctHead) => [
   { h: "Total Run", get: (r) => num(r.km), tot: (t) => num(t.km), c: "r b" },
   { h: "CNG (kg)", get: (r) => num(r.cng_kg), tot: (t) => num(t.cng_kg), c: "r" },
   { h: "CNG (₹)", get: (r) => rs(r.cng_amount), tot: (t) => rs(t.cng_amount), c: "r" },
+  { h: "CNG Paid by Driver (₹)", get: (r) => rs(r.cng2_amount || null), tot: (t) => rs(t.cng2_amount), c: "r" },
   { h: "Petrol (L)", get: (r) => num(r.petrol_ltr), tot: (t) => num(t.petrol_ltr), c: "r" },
   { h: "Petrol (₹)", get: (r) => rs(r.petrol_amount), tot: (t) => rs(t.petrol_amount), c: "r" },
   { h: "Total Earning (₹)", get: (r) => rs(r.total_earning), tot: (t) => rs(t.total_earning), c: "r b" },
   { h: "Payout (₹)", get: (r) => rs(r.payout), tot: (t) => rs(t.payout), c: "r" },
   { h: "Online (₹)", get: (r) => rs(r.online_transfer), tot: (t) => rs(t.online_transfer), c: "r" },
   { h: "Parking (₹)", get: (r) => rs(r.parking || null), tot: (t) => rs(t.parking), c: "r" },
+  { h: "Toll Collected (₹)", get: (r) => rs(r.toll || null), tot: (t) => rs(t.toll), c: "r" },
   { h: "Cash to Collect (₹)", get: (r) => rs(r.cash_to_collect), tot: (t) => rs(t.cash_to_collect), c: "r" },
   { h: "Cash Received (₹)", get: (r) => rs(r.cash_received), tot: (t) => rs(t.cash_received), c: "r" },
   { h: "Driver Earning (₹)", get: (r) => rs(r.driver_share), tot: (t) => rs(t.driver_share), c: "r" },
@@ -71,6 +74,7 @@ export default function TaxiEarnings() {
   const [error, setError] = useState("");
   const [tripForm, setTripForm] = useState(null);
   const [ledgerForm, setLedgerForm] = useState(false);
+  const [fastagForm, setFastagForm] = useState(false);
   const [tick, setTick] = useState(0);        // bumps after every save so the all-cars panel reloads
   const [dl, setDl] = useState({ busy: false, print: null });
   const latest = useRef(0);
@@ -178,6 +182,49 @@ export default function TaxiEarnings() {
         </div>
       )}
 
+      {t && (
+        <div className="mb-6">
+          <div className="text-[11px] font-semibold tracking-widest text-muted-foreground mb-2">MONEY IN HAND FROM THE TRIPS · {monthLabel(month).toUpperCase()}</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <Stat label="RECEIVED" value={money(t.received)} sub={`cash ${money(t.cash_to_collect)} + online ${money(t.online_transfer)}`} />
+            <Stat label="CNG YOU PAID (UPI)" value={money(t.cng1_amount)} sub="first fills, paid by the owner" />
+            <Stat label="CNG DRIVER PAID" value={money(t.cng2_amount)} sub="second fills, already taken off the cash" />
+            <Stat label="CASH IN HAND" value={money(t.cash_left)} tone={t.cash_left < 0 ? "text-destructive" : ""} sub="received − CNG you paid" />
+          </div>
+        </div>
+      )}
+
+      {sheet?.toll_account && (() => {
+        const ta = sheet.toll_account;
+        return (
+          <div className="mb-6 bg-card rounded-2xl shadow-card border border-border overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-border">
+              <div>
+                <h2 className="text-xs font-semibold tracking-widest text-muted-foreground">TOLL ACCOUNT · {sheet.vehicle.code.slice(-4)} · FASTAG</h2>
+                <p className="text-sm text-muted-foreground mt-1">Recharged by you, against toll taken back from customers. Toll is not income or cost.</p>
+              </div>
+              <button onClick={() => setFastagForm(true)} className="px-5 py-2.5 rounded-full border border-primary text-primary font-bold text-xs tracking-wider hover:bg-primary hover:text-primary-foreground">+ FASTAG RECHARGE</button>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 p-4">
+              <Stat label="RECHARGED THIS MONTH" value={money(ta.recharged_month)} />
+              <Stat label="TOLL COLLECTED THIS MONTH" value={money(ta.collected_month)} />
+              <Stat label="ALL TIME RECHARGED / COLLECTED" value={`${money(ta.recharged_all)} / ${money(ta.collected_all)}`} />
+              <Stat label="NOT YET RECOVERED" value={money(ta.to_recover)} tone={ta.to_recover < 0 ? "text-destructive" : ""} sub="recharged − collected (negative: collected more than recharged)" />
+            </div>
+            {ta.recharges.length > 0 && (
+              <ul className="border-t border-border divide-y divide-border">
+                {ta.recharges.map((x) => (
+                  <li key={x.id} className="px-4 py-2 flex flex-wrap items-center gap-x-4 text-sm">
+                    <span className="w-28 font-semibold">{fmtDate(x.date)}</span><span className="font-bold">{money(x.amount)}</span><span className="text-muted-foreground flex-1">{x.note}</span>
+                    {isAdmin && <button onClick={async () => { if (!window.confirm("Remove this recharge?")) return; try { await api(`taxi/fastag/${x.id}`, { method: "DELETE" }); load(); } catch (err) { setError(err.message); } }} className="text-xs font-bold tracking-wider text-destructive hover:underline">DELETE</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })()}
+
       <div className="bg-card rounded-2xl shadow-card border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="text-sm min-w-full">
@@ -223,6 +270,19 @@ export default function TaxiEarnings() {
 
       {tripForm && <TaxiTripForm trip={tripForm.trip ?? null} preset={tripForm.preset} drivers={drivers} vehicles={vehicles} last={null} onClose={() => setTripForm(null)}
         onSaved={(saved) => { setTripForm(null); setTick((n) => n + 1); if (saved.vehicle_id && saved.vehicle_id !== carId) setCarId(saved.vehicle_id); if (saved.trip_date.slice(0, 7) !== month) setMonth(saved.trip_date.slice(0, 7)); else load(); }} />}
+      {fastagForm && (
+        <FormModal title={`FASTag recharge · ${car?.code.slice(-4) ?? ""}`} submitLabel="SAVE" onClose={() => setFastagForm(false)}
+          initial={{ recharge_date: todayIST() }}
+          fields={[
+            { key: "recharge_date", label: "Date", type: "date", required: true, max: todayIST() },
+            { key: "amount", label: "Amount ₹", type: "number", required: true, step: "0.01" },
+            { key: "note", label: "Note (optional)", type: "text", span: 2 },
+          ]}
+          onSubmit={async (v) => {
+            await api("taxi/fastag", { method: "POST", body: { vehicle_id: carId, recharge_date: v.recharge_date, amount: Number(v.amount), note: v.note } });
+            setFastagForm(false); load();
+          }} />
+      )}
       {ledgerForm && <TaxiLedgerForm entry={null} drivers={drivers} vehicles={vehicles} isAdmin={isAdmin} onClose={() => setLedgerForm(false)} onSaved={() => { setLedgerForm(false); saved(); }} />}
     </div>
 

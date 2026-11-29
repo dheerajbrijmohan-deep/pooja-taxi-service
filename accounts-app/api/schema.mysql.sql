@@ -255,6 +255,10 @@ CREATE TABLE IF NOT EXISTS taxi_trips (
   end_km DECIMAL(10,1) NULL,
   cng_kg DECIMAL(8,2) NOT NULL DEFAULT 0,
   cng_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  cng2_kg DECIMAL(8,2) NOT NULL DEFAULT 0,
+  cng2_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  toll_cash DECIMAL(10,2) NOT NULL DEFAULT 0,
+  toll_online DECIMAL(10,2) NOT NULL DEFAULT 0,
   petrol_ltr DECIMAL(8,2) NOT NULL DEFAULT 0,
   petrol_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   total_earning DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -318,6 +322,7 @@ CREATE TABLE IF NOT EXISTS taxi_vehicle_services (
   description VARCHAR(500) NOT NULL DEFAULT '',
   next_due_date DATE NULL,
   next_due_km DECIMAL(10,1) NULL,
+  expense_id INT UNSIGNED NULL,
   created_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_tvsvc_vehicle (vehicle_id, service_date)
@@ -390,9 +395,12 @@ CREATE TABLE IF NOT EXISTS taxi_expenses (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   expense_date DATE NOT NULL,
   vehicle_id INT UNSIGNED NOT NULL,
-  category VARCHAR(20) NOT NULL,
+  category VARCHAR(30) NOT NULL,
   item VARCHAR(120) NOT NULL DEFAULT '',
   amount DECIMAL(12,2) NOT NULL,
+  spread_months TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  next_due_date DATE NULL,
+  next_due_km DECIMAL(10,1) NULL,
   created_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_taxi_expenses (vehicle_id, expense_date)
@@ -466,4 +474,15 @@ CREATE TABLE IF NOT EXISTS carwash_appointments (
   UNIQUE KEY uq_appt_slot (slot_key),
   INDEX idx_appt_date (appt_date, slot_hour),
   INDEX idx_appt_vehicle (vehicle_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS taxi_fastag_recharges (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  vehicle_id INT UNSIGNED NOT NULL,
+  recharge_date DATE NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  created_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_fastag_vehicle (vehicle_id, recharge_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

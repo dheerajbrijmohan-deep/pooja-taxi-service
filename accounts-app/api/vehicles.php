@@ -159,7 +159,7 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
     if ($fuelShare) { $emiDay = 0.0; $maintDay = 0.0; $chargeDay = 0.0; }
 
     $rows = [];
-    $tot = ['km' => 0.0, 'cng_kg' => 0.0, 'cng_amount' => 0.0, 'petrol_ltr' => 0.0, 'petrol_amount' => 0.0, 'total_earning' => 0.0, 'payout' => 0.0, 'online_transfer' => 0.0, 'parking' => 0.0,
+    $tot = ['km' => 0.0, 'cng_kg' => 0.0, 'cng_amount' => 0.0, 'cng1_amount' => 0.0, 'cng2_amount' => 0.0, 'toll_cash' => 0.0, 'toll_online' => 0.0, 'toll' => 0.0, 'petrol_ltr' => 0.0, 'petrol_amount' => 0.0, 'total_earning' => 0.0, 'payout' => 0.0, 'online_transfer' => 0.0, 'parking' => 0.0,
         'cash_to_collect' => 0.0, 'cash_received' => 0.0, 'driver_share' => 0.0, 'advance_paid' => 0.0, 'leave_days' => 0, 'supplies' => 0.0, 'cost' => 0.0, 'emi' => 0.0, 'maintenance' => 0.0, 'run_charge' => 0.0, 'gain' => 0.0];
     for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime("$d +1 day"))) {
         $emiToday = $d <= $today ? $emiDay : 0.0;
@@ -171,7 +171,7 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
             $emi = $i === 0 ? $emiToday : 0.0;
             $maint = $i === 0 ? $maintToday : 0.0;
             $row = ['date' => $d, 'day' => date('l', strtotime($d)), 's_no' => (int) substr($d, 8, 2), 'trip_id' => null, 'driver_id' => null, 'driver_name' => '', 'vehicle_code' => $car['code'], 'shift' => '',
-                'in_time' => '', 'out_time' => '', 'start_km' => null, 'end_km' => null, 'km' => null, 'cng_kg' => null, 'cng_amount' => null, 'petrol_ltr' => null, 'petrol_amount' => null,
+                'in_time' => '', 'out_time' => '', 'start_km' => null, 'end_km' => null, 'km' => null, 'cng_kg' => null, 'cng_amount' => null, 'cng1_amount' => null, 'cng2_amount' => null, 'toll_cash' => null, 'toll_online' => null, 'toll' => null, 'petrol_ltr' => null, 'petrol_amount' => null,
                 'total_earning' => null, 'payout' => null, 'online_transfer' => null, 'parking' => null, 'cash_to_collect' => null, 'cash_received' => null, 'driver_share' => null, 'share_pct' => null, 'average' => null,
                 'advance_paid' => null, 'on_leave' => false, 'supplies' => null, 'other_items' => [], 'emi' => $emi, 'maintenance' => $maint, 'run_charge' => 0.0, 'status' => '', 'damage' => $i === 0 ? $damageText : ''];
             if ($t) {
@@ -182,7 +182,7 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
                 $cost = $r['fuel'] + $r['driver_share'] + ($fuelShare ? 0.0 : $r['supplies']) + $emi + $maint + $runCharge;
                 $row = array_merge($row, ['trip_id' => $r['id'], 'driver_id' => $r['driver_id'], 'driver_name' => $drivers[$r['driver_id']] ?? '', 'shift' => $r['on_leave'] ? '' : $r['shift'],
                     'in_time' => $r['in_time'], 'out_time' => $r['out_time'], 'start_km' => $r['start_km'], 'end_km' => $r['end_km'], 'km' => $r['on_leave'] || $r['start_km'] === null || $r['end_km'] === null ? null : $r['km'],
-                    'cng_kg' => $r['on_leave'] ? null : $r['cng_kg'], 'cng_amount' => $r['on_leave'] ? null : $r['cng_amount'], 'petrol_ltr' => $r['on_leave'] ? null : $r['petrol_ltr'], 'petrol_amount' => $r['on_leave'] ? null : $r['petrol_amount'],
+                    'cng_kg' => $r['on_leave'] ? null : $r['cng_kg'], 'cng_amount' => $r['on_leave'] ? null : $r['cng_amount'], 'cng1_amount' => $r['on_leave'] ? null : $r['cng1_amount'], 'cng2_amount' => $r['on_leave'] ? null : $r['cng2_amount'], 'toll_cash' => $r['on_leave'] ? null : $r['toll_cash'], 'toll_online' => $r['on_leave'] ? null : $r['toll_online'], 'toll' => $r['on_leave'] ? null : $r['toll'], 'petrol_ltr' => $r['on_leave'] ? null : $r['petrol_ltr'], 'petrol_amount' => $r['on_leave'] ? null : $r['petrol_amount'],
                     'total_earning' => $r['on_leave'] ? null : $r['total_earning'], 'payout' => $r['on_leave'] ? null : $r['payout'], 'online_transfer' => $r['on_leave'] ? null : $r['online_transfer'], 'parking' => $r['on_leave'] ? null : $r['parking'],
                     'cash_to_collect' => $r['on_leave'] ? null : $r['cash_to_collect'], 'cash_received' => $r['on_leave'] ? null : $r['cash_received'], 'driver_share' => $r['on_leave'] ? null : $r['driver_share'], 'share_pct' => $r['share_pct'],
                     'advance_paid' => $advance > 0 ? $advance : null, 'on_leave' => $r['on_leave'], 'supplies' => $r['on_leave'] ? null : $r['supplies'], 'other_items' => $r['other_items'], 'status' => $r['notes']]);
@@ -190,7 +190,7 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
                 $row['run_charge'] = $runCharge;
                 $row['cost'] = round($cost, 2);
                 $row['gain'] = round((float) ($row['payout'] ?? 0) - $cost, 2); // profit = payout - cost
-                foreach (['km', 'cng_kg', 'cng_amount', 'petrol_ltr', 'petrol_amount', 'total_earning', 'payout', 'online_transfer', 'parking', 'cash_to_collect', 'cash_received', 'driver_share', 'supplies'] as $k) $tot[$k] += (float) ($row[$k] ?? 0);
+                foreach (['km', 'cng_kg', 'cng_amount', 'cng1_amount', 'cng2_amount', 'toll_cash', 'toll_online', 'toll', 'petrol_ltr', 'petrol_amount', 'total_earning', 'payout', 'online_transfer', 'parking', 'cash_to_collect', 'cash_received', 'driver_share', 'supplies'] as $k) $tot[$k] += (float) ($row[$k] ?? 0);
                 $tot['advance_paid'] += $advance;
                 if ($r['on_leave']) $tot['leave_days']++;
             } else {
@@ -202,6 +202,9 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
         }
     }
     foreach ($tot as $k => $v) $tot[$k] = is_float($v) ? round($v, 2) : $v;
+    // cash in hand from the trips: what the drivers handed over (cash) plus what came online, less the CNG the owner paid by UPI (first fills)
+    $tot['received'] = round($tot['cash_to_collect'] - $tot['toll_cash'] + $tot['online_transfer'], 2); // the trips' own money: toll handed over with it is not counted here
+    $tot['cash_left'] = round($tot['received'] - $tot['cng1_amount'], 2);
     $tot['average'] = $tot['km'] > 0 ? round($tot['total_earning'] / $tot['km'], 2) : null;
 
     // everything this car has done since its first entry
@@ -217,8 +220,18 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
     $since = ['first_date' => $first, 'earning' => round((float) $all['earning'], 2), 'cost' => round((float) $all['opcost'] + $emiAll + $maintAll + $chargeAll, 2), 'emi' => $emiAll, 'maintenance' => $maintAll, 'run_charge' => $chargeAll];
     $since['gain'] = round((float) $all['payout'] - $since['cost'], 2); // profit = payout - cost
 
+    // the car's toll account: FASTag recharged by the owner, against toll taken back from customers
+    $rc = $pdo->prepare('SELECT id, recharge_date, amount, note FROM taxi_fastag_recharges WHERE vehicle_id = ? AND recharge_date >= ? AND recharge_date <= ? ORDER BY recharge_date DESC, id DESC');
+    $rc->execute([$vid, $from, $to]);
+    $recharges = array_map(fn($x) => ['id' => (int) $x['id'], 'date' => $x['recharge_date'], 'amount' => (float) $x['amount'], 'note' => $x['note']], $rc->fetchAll());
+    $ra = $pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM taxi_fastag_recharges WHERE vehicle_id = ?'); $ra->execute([$vid]);
+    $ca = $pdo->prepare('SELECT COALESCE(SUM(toll_cash + toll_online),0) FROM taxi_trips WHERE vehicle_id = ?'); $ca->execute([$vid]);
+    $rechargedAll = round((float) $ra->fetchColumn(), 2); $collectedAll = round((float) $ca->fetchColumn(), 2);
+    $tollAccount = ['recharged_month' => round(array_sum(array_column($recharges, 'amount')), 2), 'collected_month' => $tot['toll'], 'recharged_all' => $rechargedAll, 'collected_all' => $collectedAll,
+        'to_recover' => round($rechargedAll - $collectedAll, 2), 'recharges' => $recharges];
+
     return ['vehicle' => ['id' => $vid, 'code' => $car['code'], 'model' => $car['model'], 'emi_per_day' => $emiDay, 'maintenance_per_day' => $maintDay, 'run_day_charge' => $chargeDay, 'cost_mode' => $fuelShare ? 'fuel_share' : 'full', 'driver_id' => $car['driver_id'] === null ? null : (int) $car['driver_id'], 'driver_name' => $drivers[(int) ($car['driver_id'] ?? 0)] ?? ''],
-        'month' => substr($from, 0, 7), 'rows' => $rows, 'totals' => $tot, 'since_start' => $since];
+        'month' => substr($from, 0, 7), 'rows' => $rows, 'totals' => $tot, 'since_start' => $since, 'toll_account' => $tollAccount];
 }
 
 // Every car's rows for one day (`taxi/day`) or a date range (`taxi/history`), worked out exactly as on each car's own sheet.

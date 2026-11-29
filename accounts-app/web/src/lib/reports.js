@@ -33,6 +33,8 @@ export const TAXI_SHEET_COLUMNS = [
   { key: "km", label: "Total Run", type: "number", sum: true, on: true },
   { key: "cng_kg", label: "CNG (kg)", type: "number", sum: true },
   { key: "cng_amount", label: "CNG ₹", type: "money", sum: true, on: true },
+  { key: "cng2_amount", label: "CNG Paid by Driver ₹", type: "money", sum: true, on: true },
+  { key: "toll", label: "Toll Collected ₹", type: "money", sum: true, on: true },
   { key: "petrol_ltr", label: "Petrol (L)", type: "number", sum: true },
   { key: "petrol_amount", label: "Petrol ₹", type: "money", sum: true, on: true },
   { key: "total_earning", label: "Total Earning", type: "money", sum: true, on: true },

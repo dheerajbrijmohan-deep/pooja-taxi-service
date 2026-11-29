@@ -8,12 +8,12 @@ import { fmtDate, money, todayIST } from "../lib/format.js";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
-const NUM = ["start_km", "end_km", "cng_kg", "cng_amount", "petrol_ltr", "petrol_amount", "total_earning", "payout", "online_transfer", "parking", "advance"];
+const NUM = ["start_km", "end_km", "cng1_kg", "cng1_amount", "cng2_kg", "cng2_amount", "petrol_ltr", "petrol_amount", "total_earning", "payout", "online_transfer", "parking", "toll_cash", "toll_online", "advance"];
 
 const blank = (drivers, vehicles, last) => ({
   trip_date: todayIST(), driver_id: String(last?.driver_id ?? drivers[0]?.id ?? ""), vehicle_id: String(last?.vehicle_id ?? vehicles[0]?.id ?? ""),
-  shift: "Day", in_time: "", out_time: "", start_km: last?.end_km != null ? String(last.end_km) : "", end_km: "", cng_kg: "", cng_amount: "", petrol_ltr: "", petrol_amount: "",
-  total_earning: "", payout: "", online_transfer: "", parking: "", advance: "", on_leave: false, notes: "",
+  shift: "Day", in_time: "", out_time: "", start_km: last?.end_km != null ? String(last.end_km) : "", end_km: "", cng1_kg: "", cng1_amount: "", cng2_kg: "", cng2_amount: "", petrol_ltr: "", petrol_amount: "",
+  total_earning: "", payout: "", online_transfer: "", parking: "", toll_cash: "", toll_online: "", advance: "", on_leave: false, notes: "",
 });
 
 // Manager's daily entry for a driver. Share, cash to collect and gain are shown live but worked out by the server.
@@ -52,9 +52,10 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
   const driver = drivers.find((d) => String(d.id) === f.driver_id);
   const pct = trip && String(trip.driver_id) === f.driver_id ? trip.share_pct : driver?.share_pct ?? 30;
   const share = (n("total_earning") * pct) / 100;
-  const cash = Math.max(0, n("payout") - (n("online_transfer") + n("parking"))); // cash to collect = payout - online - parking
+  const cng = n("cng1_amount") + n("cng2_amount"); // the day's CNG: first fill (owner, UPI) + second fill (driver)
+  const cash = Math.max(0, n("payout") - (n("online_transfer") + n("parking") + n("cng2_amount"))) + n("toll_cash"); // cash to collect = payout - online - parking - CNG the driver paid + toll received in cash
   const car = vehicles.find((v) => String(v.id) === f.vehicle_id);
-  const gain = n("payout") - n("cng_amount") - n("petrol_amount") - share - totalOf(others); // only what has been entered: nothing is taken off automatically here
+  const gain = n("payout") - cng - n("petrol_amount") - share - totalOf(others); // only what has been entered: nothing is taken off automatically here
   const km = f.start_km !== "" && f.end_km !== "" ? n("end_km") - n("start_km") : null;
 
   const submit = async (e) => {
@@ -69,6 +70,8 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
     try {
       const body = { ...f, other_items: itemsFromRows(others) };
       NUM.forEach((k) => { body[k] = f[k] === "" ? (k === "start_km" || k === "end_km" ? null : 0) : Number(f[k]); });
+      body.cng_kg = Math.round((n("cng1_kg") + n("cng2_kg")) * 100) / 100; // the day's CNG total = first fill + second fill
+      body.cng_amount = Math.round(cng * 100) / 100;
       if (f.advance === initialAdvance) delete body.advance; // untouched: leave the ledger as it is
       const d = trip ? await api(`taxi/trips/${trip.id}`, { method: "PUT", body }) : await api("taxi/trips", { method: "POST", body });
       onSaved(d.trip);
@@ -83,7 +86,8 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
   const summary = f.on_leave
     ? [["Date", fmtDate(f.trip_date)], ["Driver", driver?.name ?? ""], ["Car", car ? car.code.slice(-4) : ""], ["Day", "Leave / did not run"], ...(n("advance") ? [["Advance paid", money(n("advance"))]] : [])]
     : [["Date", fmtDate(f.trip_date)], ["Driver", driver?.name ?? ""], ["Car", car ? car.code.slice(-4) : ""], ["Total earning", money(n("total_earning"))], ["Payout", money(n("payout"))],
-       ["Online transfer", money(n("online_transfer"))], ["Parking", money(n("parking"))], ["Cash to collect", money(cash)], ...(n("advance") ? [["Advance paid", money(n("advance"))]] : [])];
+       ["CNG fill 1 (owner UPI)", money(n("cng1_amount"))], ...(n("cng2_amount") ? [["CNG fill 2 (driver paid)", money(n("cng2_amount"))]] : []),
+       ["Online transfer", money(n("online_transfer"))], ["Parking", money(n("parking"))], ...(n("toll_cash") || n("toll_online") ? [["Toll from customer", `${money(n("toll_cash"))} cash · ${money(n("toll_online"))} online`]] : []), ["Cash to collect", money(cash)], ...(n("advance") ? [["Advance paid", money(n("advance"))]] : [])];
 
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
   // a plain function (not a component): a component created inside this form would be rebuilt on every keystroke and the cursor would be lost after each digit
@@ -131,8 +135,15 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
               {num("end_km", "End reading", { step: "0.1", hint: km != null ? (km < 0 ? "Less than start" : `${km} km run`) : "" })}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {num("cng_kg", "CNG (kg)")}{num("cng_amount", "CNG ₹")}
               {num("petrol_ltr", "Petrol (litres)")}{num("petrol_amount", "Petrol ₹")}
+            </div>
+            <div className="rounded-xl border border-border p-4">
+              <div className="text-sm font-semibold mb-3">CNG fills</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {num("cng1_kg", "Fill 1 (kg)", { hint: "paid by owner, UPI" })}{num("cng1_amount", "Fill 1 ₹", { hint: "paid by owner, UPI" })}
+                {num("cng2_kg", "Fill 2 (kg)", { hint: "paid by driver" })}{num("cng2_amount", "Fill 2 ₹", { hint: "paid by driver: taken off his cash" })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Enter each fill on the day it is filled. Total CNG {money(cng)}. Fill 2 is optional.</p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               {num("total_earning", "Total earning ₹")}
@@ -140,6 +151,13 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
               {num("online_transfer", "Online transfer ₹", { hint: "PhonePe by the driver" })}
               {num("parking", "Parking ₹", { hint: "paid by the driver from the cash" })}
               {num("advance", "Advance paid ₹", { hint: "given to the driver today; taken off the salary slip" })}
+            </div>
+            <div className="rounded-xl border border-border p-4">
+              <div className="text-sm font-semibold mb-3">Toll taken back from the customer</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {num("toll_cash", "Toll in cash ₹", { hint: "handed over with the cash" })}{num("toll_online", "Toll online ₹", { hint: "came with the online transfer" })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Keep toll out of Total earning and Payout. It is not income: it is counted against the FASTag recharge. The online transfer above is the fare only.</p>
             </div>
             <OtherExpenses rows={others} setRows={setOthers} />
             <div className="rounded-xl bg-muted/70 border border-border p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">

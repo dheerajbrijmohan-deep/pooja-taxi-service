@@ -27,6 +27,7 @@ function notify_text(PDO $pdo, string $method, string $path, array $in): ?string
     if ($path === 'carwash/calls') return 'recorded a reminder call for ' . cw_vehicle((string) ($in['vehicle_number'] ?? ''));
     if ($path === 'taxi/trips' && $method === 'POST') return 'added a daily vehicle entry: ' . $join([$car($in['vehicle_id'] ?? null), $driver($in['driver_id'] ?? null), $in['trip_date'] ?? '']);
     if (str_starts_with($path, 'taxi/trips/')) return $verb . ' a daily vehicle entry';
+    if ($path === 'taxi/fastag') return 'added a FASTag recharge';
     if ($path === 'taxi/expenses') return 'added a taxi expense: ' . $join([$car($in['vehicle_id'] ?? null), $in['category'] ?? '', $in['item'] ?? '', isset($in['amount']) ? $inr($in['amount']) : '']);
     if ($path === 'taxi/ledger') return 'added a ' . strtolower((string) ($in['kind'] ?? 'ledger')) . ' entry: ' . $join([$driver($in['driver_id'] ?? null), isset($in['amount']) ? $inr($in['amount']) : '', $in['entry_date'] ?? '']);
     if ($path === 'expenses') return 'added an expense: ' . $join([$in['business'] ?? '', $in['category'] ?? '', $in['item'] ?? '']);

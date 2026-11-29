@@ -253,6 +253,10 @@ CREATE TABLE IF NOT EXISTS taxi_trips (
   end_km REAL NULL,
   cng_kg REAL NOT NULL DEFAULT 0,
   cng_amount REAL NOT NULL DEFAULT 0,
+  cng2_kg REAL NOT NULL DEFAULT 0,
+  cng2_amount REAL NOT NULL DEFAULT 0,
+  toll_cash REAL NOT NULL DEFAULT 0,
+  toll_online REAL NOT NULL DEFAULT 0,
   petrol_ltr REAL NOT NULL DEFAULT 0,
   petrol_amount REAL NOT NULL DEFAULT 0,
   total_earning REAL NOT NULL DEFAULT 0,
@@ -292,6 +296,10 @@ CREATE TABLE IF NOT EXISTS taxi_expenses (
   category TEXT NOT NULL,
   item TEXT NOT NULL DEFAULT '',
   amount REAL NOT NULL,
+  spread_months INTEGER NOT NULL DEFAULT 1,
+  next_due_date TEXT NULL,
+  next_due_km REAL NULL,
+  expense_id INTEGER NULL,
   created_by INTEGER NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -458,3 +466,14 @@ CREATE TABLE IF NOT EXISTS carwash_appointments (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_appt_slot ON carwash_appointments (slot_key);
 CREATE INDEX IF NOT EXISTS idx_appt_date ON carwash_appointments (appt_date, slot_hour);
+
+CREATE TABLE IF NOT EXISTS taxi_fastag_recharges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vehicle_id INTEGER NOT NULL,
+  recharge_date TEXT NOT NULL,
+  amount REAL NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_fastag_vehicle ON taxi_fastag_recharges (vehicle_id, recharge_date);

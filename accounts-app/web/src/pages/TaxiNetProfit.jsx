@@ -76,7 +76,7 @@ export default function TaxiNetProfit() {
           </div>
 
           <div className="flex items-baseline justify-between mb-2">
-            <h2 className="text-xs font-semibold tracking-widest text-muted-foreground">EXPENSES BY CAR (PUNCTURE, SERVICING, OTHER)</h2>
+            <h2 className="text-xs font-semibold tracking-widest text-muted-foreground">EXPENSES COUNTED THIS MONTH (A YEARLY COST COUNTS A PART EACH MONTH)</h2>
             <Link to="/business/taxi/expenses" className="text-xs font-bold tracking-wider text-primary hover:underline">ADD OR CHANGE EXPENSES →</Link>
           </div>
           <div className="bg-card rounded-2xl shadow-card border border-border overflow-x-auto mb-8">
@@ -84,7 +84,7 @@ export default function TaxiNetProfit() {
               <thead className="bg-muted"><tr>{["Date", "Car", "Expense", "Details", "Amount (₹)"].map((h) => <th key={h} className={th}>{h.toUpperCase()}</th>)}</tr></thead>
               <tbody className="divide-y divide-border">
                 {d.expenses.map((e) => (
-                  <tr key={e.id}><td className={td}>{fmtDate(e.date, false)}</td><td className={`${td} font-semibold`}>{e.car_code.slice(-4)}</td><td className={td}>{e.category}</td><td className={td}>{e.item || "—"}</td><td className={`${td} font-semibold`}>{num(e.amount)}</td></tr>
+                  <tr key={e.id}><td className={td}>{fmtDate(e.date, false)}</td><td className={`${td} font-semibold`}>{e.car_code.slice(-4)}</td><td className={td}>{e.category}</td><td className={td}>{e.item || "—"}{e.spread_months > 1 && <span className="text-muted-foreground"> · ₹{num(e.full_amount)} over {e.spread_months} months (month {e.month_no})</span>}</td><td className={`${td} font-semibold`}>{num(e.amount)}</td></tr>
                 ))}
                 {d.expenses.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No expenses recorded for {monthName(month)}.</td></tr>}
               </tbody>
