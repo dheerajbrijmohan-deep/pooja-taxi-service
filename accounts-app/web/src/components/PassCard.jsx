@@ -58,7 +58,7 @@ export default function PassCard({ pass, onClose }) {
   );
 
   return (
-    <div className="pass-print fixed inset-0 z-50 bg-black/60 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="pass-print fixed inset-0 z-50 bg-black/60 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="bg-card rounded-2xl p-6 shadow-card border border-border max-w-fit">
         <div className="print:hidden flex items-center justify-between gap-6 mb-4">
           <div>

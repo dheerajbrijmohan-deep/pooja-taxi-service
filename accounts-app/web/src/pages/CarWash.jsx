@@ -12,6 +12,7 @@ import SharePie from "../components/SharePie.jsx";
 import { earned } from "../lib/carwash.js";
 import ConfirmSave from "../components/ConfirmSave.jsx";
 import { daysBetween, fmtDate, money, todayIST } from "../lib/format.js";
+import DateInput from "../components/DateInput.jsx";
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -183,7 +184,7 @@ export default function CarWash() {
             {!searching && view === "day" && (
               <>
                 <button className={dayBtn} onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day">‹</button>
-                <input type="date" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Choose day"
+                <DateInput value={day} max={today} fromYear={2024} onChange={(v) => v !== undefined && setDay(v)} aria-label="Choose day"
                   className="rounded-md border border-input bg-white px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40" />
                 <button className={dayBtn} onClick={() => setDay(shiftDay(day, 1))} disabled={day >= today} aria-label="Next day">›</button>
                 {day !== today && <button onClick={() => setDay(today)} className="text-xs font-bold tracking-wider text-primary hover:underline ml-1">TODAY</button>}
@@ -280,7 +281,7 @@ export default function CarWash() {
       <div className="mb-8"><CallList data={callData} today={today} onChanged={load} onBook={(c) => setApptForm({ initial: { name: c.name, mobile: c.mobile, vehicle_number: c.vehicle_number, vehicle_type: c.vehicle_type, model: c.model, service: c.service } })} /></div>
 
       {creditOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && setCreditOpen(false)}>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && setCreditOpen(false)}>
           <div className="w-full max-w-3xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border">
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>

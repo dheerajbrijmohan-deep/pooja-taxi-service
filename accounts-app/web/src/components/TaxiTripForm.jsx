@@ -5,6 +5,7 @@ import ConfirmSave from "./ConfirmSave.jsx";
 import OtherExpenses, { itemsFromRows, rowsFromTrip, totalOf } from "./OtherExpenses.jsx";
 import TimeInput from "./TimeInput.jsx";
 import { fmtDate, money, todayIST } from "../lib/format.js";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -96,11 +97,11 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-3xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{trip ? "Edit daily entry" : "New daily entry"}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div><L id="tt-date">Date</L><input id="tt-date" ref={first} type="date" className={field} value={f.trip_date} max={todayIST()} onChange={set("trip_date")} required /></div>
+          <div><L id="tt-date">Date</L><DateInput id="tt-date" className={field} value={f.trip_date} max={todayIST()} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, trip_date: v }))} required /></div>
           <div>
             <L id="tt-driver">Driver</L>
             <select id="tt-driver" className={field} value={f.driver_id} onChange={set("driver_id")} required>

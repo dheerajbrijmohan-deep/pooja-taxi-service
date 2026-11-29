@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { BUSINESSES } from "../lib/businesses.js";
 import { money, todayIST } from "../lib/format.js";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -14,7 +15,7 @@ function Shell({ title, onClose, onSubmit, busy, error, children, submitLabel = 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={onSubmit} className="w-full max-w-xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4 my-4">
         <h2 className="font-display text-2xl font-bold italic">{title}</h2>
         {children}
@@ -52,7 +53,7 @@ export function LoanForm({ loan, defaultBusiness, onSaved, onClose }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="sm:col-span-2"><L id="ln-lender">Lender (bank / person)</L><input id="ln-lender" ref={first} className={field} value={f.lender} onChange={set("lender")} required maxLength={100} /></div>
         {!defaultBusiness && <div><L id="ln-biz">For business</L><select id="ln-biz" className={field} value={f.business} onChange={set("business")}><option value="">Not tied to one business</option>{BUSINESSES.map((b) => <option key={b.slug}>{b.name}</option>)}</select></div>}
-        <div><L id="ln-date">Sanction date</L><input id="ln-date" type="date" className={field} value={f.sanction_date} onChange={set("sanction_date")} required /></div>
+        <div><L id="ln-date">Sanction date</L><DateInput id="ln-date" className={field} value={f.sanction_date} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, sanction_date: v }))} required /></div>
         <div><L id="ln-amt">Sanctioned amount (₹)</L><input id="ln-amt" type="number" min="0" step="0.01" inputMode="decimal" className={field} value={f.sanctioned} onChange={set("sanctioned")} required /></div>
         <div><L id="ln-rate">Interest rate (% a year)</L><input id="ln-rate" type="number" min="0" max="100" step="0.01" inputMode="decimal" className={field} value={f.interest_rate} onChange={set("interest_rate")} /></div>
         <div><L id="ln-tenure">Tenure (months)</L><input id="ln-tenure" type="number" min="1" max="600" step="1" inputMode="numeric" className={field} value={f.tenure_months} onChange={set("tenure_months")} /></div>
@@ -79,7 +80,7 @@ export function DisbursementForm({ loan, onSaved, onClose }) {
     <Shell title="Record a disbursement" onClose={onClose} onSubmit={submit} busy={busy} error={error} submitLabel="SAVE DISBURSEMENT">
       <p className="text-sm text-muted-foreground">{loan.lender} · sanctioned {money(loan.sanctioned)} · disbursed so far {money(loan.disbursed)} · <b className="text-foreground">still to come {money(loan.pending)}</b></p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div><L id="db-date">Date received</L><input id="db-date" type="date" className={field} value={f.disb_date} onChange={set("disb_date")} required /></div>
+        <div><L id="db-date">Date received</L><DateInput id="db-date" className={field} value={f.disb_date} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, disb_date: v }))} required /></div>
         <div><L id="db-amt">Amount (₹)</L><input id="db-amt" ref={first} type="number" min="0" step="0.01" inputMode="decimal" className={field} value={f.amount} onChange={set("amount")} required /></div>
         <div className="sm:col-span-2"><L id="db-note">Note</L><input id="db-note" className={field} value={f.note} onChange={set("note")} maxLength={200} placeholder="e.g. First tranche" /></div>
       </div>

@@ -6,6 +6,7 @@ import { downloadExcel } from "../lib/exportExcel.js";
 import { fmtDate, money, todayIST } from "../lib/format.js";
 import { useBusiness } from "../components/BusinessLayout.jsx";
 import { REPORTS as ALL_REPORTS, display, reportById, totalsFor } from "../lib/reports.js";
+import DateInput from "../components/DateInput.jsx";
 
 const input = "rounded-md border border-input bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -41,7 +42,7 @@ function Filter({ spec, value, onChange }) {
   return (
     <div>
       <label htmlFor={id} className="text-xs font-semibold tracking-widest text-muted-foreground mb-1 block">{spec.label.toUpperCase()}</label>
-      {spec.type === "date" && <input id={id} type="date" className={input} value={value} max={todayIST()} onChange={(e) => e.target.value && onChange(e.target.value)} />}
+      {spec.type === "date" && <DateInput id={id} className={input} value={value} max={todayIST()} fromYear={2024} onChange={(v) => v && onChange(v)} />}
       {spec.type === "month" && <MonthPicker value={value} onChange={onChange} />}
       {spec.type === "select" && (
         <select id={id} className={input} value={value} onChange={(e) => onChange(e.target.value)}>

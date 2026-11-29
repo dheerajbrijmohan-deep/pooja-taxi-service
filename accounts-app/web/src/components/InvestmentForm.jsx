@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { BUSINESSES } from "../lib/businesses.js";
 import { todayIST } from "../lib/format.js";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -50,12 +51,12 @@ export default function InvestmentForm({ investment, known, defaultBusiness, onS
 
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-2xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4 my-4">
         <h2 className="font-display text-2xl font-bold italic">{investment ? "Edit investment" : "New investment"}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {!defaultBusiness && <div><L id="iv-biz">Business</L><select id="iv-biz" className={field} value={f.business} onChange={set("business")}>{BUSINESSES.map((b) => <option key={b.slug}>{b.name}</option>)}</select></div>}
-          <div><L id="iv-date">Date paid</L><input id="iv-date" type="date" className={field} value={f.invest_date} onChange={set("invest_date")} required /></div>
+          <div><L id="iv-date">Date paid</L><DateInput id="iv-date" className={field} value={f.invest_date} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, invest_date: v }))} required /></div>
           <div>
             <L id="iv-cat">Category</L>
             <input id="iv-cat" ref={first} list="iv-cats" className={field} value={f.category} onChange={setCategory} required maxLength={60} autoComplete="off" placeholder="e.g. Security deposit" />

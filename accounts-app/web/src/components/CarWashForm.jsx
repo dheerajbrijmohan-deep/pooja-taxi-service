@@ -4,6 +4,9 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { todayIST, fmtDate, money } from "../lib/format.js";
 import ConfirmSave from "./ConfirmSave.jsx";
+import CustomerHint from "./CustomerHint.jsx";
+import useCustomerLookup from "../lib/useCustomerLookup.js";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -23,6 +26,7 @@ export default function CarWashForm({ entry, services = [], onSaved, onClose }) 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const lookup = useCustomerLookup(f, setF, !entry); // a new entry fills itself from earlier visits; editing never does
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   const { user } = useAuth();
@@ -62,11 +66,25 @@ export default function CarWashForm({ entry, services = [], onSaved, onClose }) 
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{entry ? "Edit entry" : "New entry"}</h2>
+        {!entry && <p className="text-xs text-muted-foreground -mt-2">Returning customer? Type the vehicle number (or just its last 4 digits) or the mobile number and the rest fills in.</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><L id="cw-date">Date</L><input id="cw-date" type="date" className={field} value={f.entry_date} onChange={set("entry_date")} required /></div>
+          <div><L id="cw-date">Date</L><DateInput id="cw-date" className={field} value={f.entry_date} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, entry_date: v }))} required /></div>
+          {!entry ? (
+            <>
+          <div><L id="cw-veh">Vehicle number</L><input id="cw-veh" ref={entry ? undefined : first} className={`${field} uppercase`} value={f.vehicle_number} onChange={(e) => setF((p) => {
+            let v = fmtVehicle(e.target.value);
+            // backspace over a hyphen or space would be put straight back: remove the character before it instead
+            if (e.target.value.length < p.vehicle_number.length && v === p.vehicle_number) v = fmtVehicle(v.replace(/[^A-Z0-9]/g, "").slice(0, -1));
+            return { ...p, vehicle_number: v };
+          })} placeholder="MH-31 FM-7700" maxLength={20} /></div>
+          <div><L id="cw-mobile">Mobile number</L><input id="cw-mobile" type="tel" inputMode="numeric" className={field} value={f.mobile} onChange={set("mobile")} placeholder="10 digits" /></div>
+          <div><L id="cw-name">Name</L><input id="cw-name" ref={entry ? first : undefined} className={field} value={f.name} onChange={set("name")} maxLength={100} /></div>
+            </>
+          ) : (
+            <>
           <div><L id="cw-name">Name</L><input id="cw-name" ref={first} className={field} value={f.name} onChange={set("name")} maxLength={100} /></div>
           <div><L id="cw-mobile">Mobile number</L><input id="cw-mobile" type="tel" inputMode="numeric" className={field} value={f.mobile} onChange={set("mobile")} placeholder="10 digits" /></div>
           <div><L id="cw-veh">Vehicle number</L><input id="cw-veh" className={`${field} uppercase`} value={f.vehicle_number} onChange={(e) => setF((p) => {
@@ -75,7 +93,10 @@ export default function CarWashForm({ entry, services = [], onSaved, onClose }) 
             if (e.target.value.length < p.vehicle_number.length && v === p.vehicle_number) v = fmtVehicle(v.replace(/[^A-Z0-9]/g, "").slice(0, -1));
             return { ...p, vehicle_number: v };
           })} placeholder="MH-31 FM-7700" maxLength={20} /></div>
-          <div><L id="cw-type">Type</L><select id="cw-type" className={field} value={f.vehicle_type} onChange={set("vehicle_type")}><option>Car</option><option>Bike</option><option>Auto</option></select></div>
+            </>
+          )}
+          <div className="sm:col-span-2"><CustomerHint lookup={lookup} /></div>
+          <div><L id="cw-type">Type</L><select id="cw-type" className={field} value={f.vehicle_type} onChange={(e) => setF((p) => ({ ...p, vehicle_type: e.target.value, _typeTouched: true }))}><option>Car</option><option>Bike</option><option>Auto</option></select></div>
           <div>
             <L id="cw-service">Service</L>
             <select id="cw-service" className={field} value={f.service} onChange={set("service")}>

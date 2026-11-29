@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { todayIST } from "../lib/format.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -14,8 +15,9 @@ export default function DateInput({ id, value, onChange, required, disabled, min
   const [open, setOpen] = useState(false);
   const base = value || (max && max < today ? max : today);
   const [view, setView] = useState({ y: +base.slice(0, 4), m: +base.slice(5, 7) - 1 });
-  const [up, setUp] = useState(false); // open upwards when there is no room below (fields near the bottom of a form)
+  const [pos, setPos] = useState(null); // where the calendar sits on screen; it opens upwards when there is no room below
   const wrap = useRef(null);
+  const pop = useRef(null);
 
   const y0 = fromYear ?? 1940;
   const y1 = toYear ?? +today.slice(0, 4) + 15;
@@ -25,17 +27,27 @@ export default function DateInput({ id, value, onChange, required, disabled, min
     if (disabled) return;
     const b = value || (max && max < today ? max : today);
     setView({ y: +b.slice(0, 4), m: +b.slice(5, 7) - 1 });
-    const r = wrap.current?.getBoundingClientRect();
-    setUp(!!r && window.innerHeight - r.bottom < 360 && r.top > window.innerHeight - r.bottom);
+    place();
     setOpen(true);
+  };
+  // The calendar is drawn on top of the page (not inside the box that holds the field), so a card with rounded corners or a table
+  // around the field can never cut it off or hide it behind the next section.
+  const place = () => {
+    const r = wrap.current?.getBoundingClientRect();
+    if (!r) return;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 296));
+    const up = window.innerHeight - r.bottom < 360 && r.top > window.innerHeight - r.bottom;
+    setPos(up ? { left, bottom: window.innerHeight - r.top + 4 } : { left, top: r.bottom + 4 });
   };
   useEffect(() => {
     if (!open) return;
-    const down = (e) => wrap.current && !wrap.current.contains(e.target) && setOpen(false);
+    const down = (e) => wrap.current && !wrap.current.contains(e.target) && !pop.current?.contains(e.target) && setOpen(false);
     const key = (e) => e.key === "Escape" && (e.stopPropagation(), setOpen(false));
     document.addEventListener("mousedown", down);
     document.addEventListener("keydown", key, true);
-    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key, true); };
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key, true); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
   }, [open]);
 
   const first = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
@@ -63,8 +75,8 @@ export default function DateInput({ id, value, onChange, required, disabled, min
       <button type="button" tabIndex={-1} aria-label="Open calendar" disabled={disabled} onClick={() => (open ? setOpen(false) : openIt())} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-primary disabled:opacity-40">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
       </button>
-      {open && (
-        <div role="dialog" aria-label="Choose a date" className={`absolute left-0 ${up ? "bottom-full mb-1" : "top-full mt-1"} z-[70] w-72 bg-white rounded-xl border border-border shadow-card p-3`}>
+      {open && pos && createPortal(
+        <div ref={pop} role="dialog" aria-label="Choose a date" style={{ position: "fixed", ...pos }} className="z-[80] w-72 bg-white rounded-xl border border-border shadow-card p-3">
           <div className="flex items-center gap-1 mb-2">
             <button type="button" onClick={() => move(-1)} aria-label="Previous month" className="w-8 h-8 rounded-full border border-border hover:bg-muted">‹</button>
             <select aria-label="Month" value={view.m} onChange={(e) => setView((v) => ({ ...v, m: +e.target.value }))} className={`${sel} flex-1 min-w-0`}>{MONTHS.map((n, i) => <option key={n} value={i}>{n}</option>)}</select>
@@ -82,7 +94,8 @@ export default function DateInput({ id, value, onChange, required, disabled, min
             <button type="button" disabled={(max && today > max) || (min && today < min)} onClick={() => { onChange(today); setOpen(false); }} className="text-primary hover:underline disabled:opacity-40">TODAY</button>
             {!required && value && <button type="button" onClick={() => { onChange(""); setOpen(false); }} className="text-destructive hover:underline">CLEAR</button>}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

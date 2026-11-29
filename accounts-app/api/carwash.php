@@ -96,10 +96,52 @@ function cw_call_list(PDO $pdo): array {
     }, $rows);
 }
 
+
+// Returning customers: turns a pile of entries (newest first) into one profile per vehicle, taking each detail from the most recent
+// entry that has it (entries may have blanks), so the manager does not have to type a regular customer's details again.
+function cw_profiles(PDO $pdo, array $rows): array {
+    $by = [];
+    foreach ($rows as $r) {
+        $k = $r['vehicle_number'];
+        if (!isset($by[$k])) $by[$k] = ['vehicle_number' => $k, 'name' => '', 'mobile' => '', 'model' => '', 'vehicle_type' => '', 'address' => '', 'last_date' => $r['entry_date'], 'last_service' => '', 'visits' => 0];
+        $p = &$by[$k];
+        $p['visits']++;
+        foreach (['name', 'mobile', 'model', 'vehicle_type', 'address'] as $f) if ($p[$f] === '' && (string) $r[$f] !== '') $p[$f] = (string) $r[$f];
+        if ($p['last_service'] === '' && (string) $r['service'] !== '') $p['last_service'] = (string) $r['service'];
+        unset($p);
+    }
+    $passes = [];
+    foreach (mem_fetch($pdo) as $m) if ($m['status'] === 'Active' && $m['washes_left'] > 0 && $m['vehicle_number'] !== '') $passes[$m['vehicle_number']] = ['pass_no' => $m['pass_no'], 'washes_left' => $m['washes_left'], 'end_date' => $m['end_date']];
+    return array_map(function ($p) use ($passes) { $p['pass'] = $passes[$p['vehicle_number']] ?? null; return $p; }, array_slice(array_values($by), 0, 8));
+}
+
 function carwash_route(string $method, string $path, array $user): void {
     $pdo = db();
     if (str_starts_with($path, 'carwash/appointments')) appointments_route($method, $path, $user);
     if (str_starts_with($path, 'carwash/memberships') || str_starts_with($path, 'carwash/holidays')) membership_route($method, $path, $user);
+
+    // customer lookup by vehicle number (full or part, e.g. the last 4 digits) or by mobile number
+    if ($method === 'GET' && $path === 'carwash/customers/lookup') {
+        $veh = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($_GET['vehicle'] ?? '')));
+        $mob = substr(preg_replace('/\D/', '', (string) ($_GET['mobile'] ?? '')), -10);
+        $rows = []; $exact = false;
+        if (strlen($mob) === 10) {
+            $st = $pdo->prepare("SELECT * FROM carwash_entries WHERE REPLACE(mobile, '+91', '') = ? ORDER BY entry_date DESC, id DESC LIMIT 200");
+            $st->execute([$mob]);
+            $rows = $st->fetchAll();
+            $exact = true;
+        } elseif (strlen($veh) >= 4) {
+            $st = $pdo->prepare("SELECT * FROM carwash_entries WHERE LENGTH(vehicle_number) > 0 AND REPLACE(REPLACE(vehicle_number, '-', ''), ' ', '') LIKE ? ORDER BY entry_date DESC, id DESC LIMIT 300");
+            $st->execute(['%' . $veh . '%']);
+            $rows = $st->fetchAll();
+            $exact = strlen($veh) >= 8;
+        }
+        $profiles = cw_profiles($pdo, $rows);
+        if ($veh !== '' && strlen($mob) !== 10) { // an exact match goes first
+            usort($profiles, fn($a, $b) => (str_replace(['-', ' '], '', $b['vehicle_number']) === $veh) <=> (str_replace(['-', ' '], '', $a['vehicle_number']) === $veh));
+        }
+        json_out(['profiles' => $profiles, 'exact' => $exact]);
+    }
 
     if ($method === 'GET' && $path === 'carwash/entries') {
         // optional date range (used by reports) lifts the 2,000-row cap of the everyday list

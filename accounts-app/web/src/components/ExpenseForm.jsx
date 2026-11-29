@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { money, todayIST } from "../lib/format.js";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -51,11 +52,11 @@ export default function ExpenseForm({ business, expense, known, isAdmin, onSaved
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{expense ? "Edit expense" : "New expense"}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><L id="ce-date">Date</L><input id="ce-date" type="date" className={field} value={f.expense_date} onChange={set("expense_date")} required /></div>
+          <div><L id="ce-date">Date</L><DateInput id="ce-date" className={field} value={f.expense_date} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, expense_date: v }))} required /></div>
           <div>
             <L id="ce-cat">Category</L>
             <select id="ce-cat" className={field} value={f.category} onChange={set("category")}>

@@ -47,7 +47,7 @@ function ExpenseForm({ expense, cars, defaultCar, categories, onClose, onSaved }
   const carName = cars.find((c) => String(c.id) === f.vehicle_id)?.code.slice(-4) ?? "";
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-lg bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{expense ? "Edit expense" : "New expense"}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

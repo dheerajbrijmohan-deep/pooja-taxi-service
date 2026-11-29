@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import AttendancePie from "../components/AttendancePie.jsx";
 import { BY_KEY, STATUSES, countChipClass, monthLabel, monthTally, nextStatus, shiftMonth } from "../lib/attendance.js";
 import { fmtDate, todayIST } from "../lib/format.js";
+import DateInput from "../components/DateInput.jsx";
 
 const shiftDay = (iso, n) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -63,7 +64,7 @@ function DayView({ business, setError }) {
     <>
       <div className="flex flex-wrap items-center gap-2 mb-5">
         <button className={navBtn} onClick={() => setDate(shiftDay(date, -1))} aria-label="Previous day">‹</button>
-        <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose day"
+        <DateInput value={date} max={today} fromYear={2024} onChange={(v) => v !== undefined && setDate(v)} aria-label="Choose day"
           className="rounded-md border border-input bg-white px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40" />
         <button className={navBtn} onClick={() => setDate(shiftDay(date, 1))} disabled={date >= today} aria-label="Next day">›</button>
         {date !== today && <button onClick={() => setDate(today)} className="text-xs font-bold tracking-wider text-primary hover:underline ml-1">TODAY</button>}

@@ -45,7 +45,7 @@ export default function TaxiSetup({ vehicles, drivers, onChanged, onClose }) {
   const btn = "text-xs font-bold tracking-wider text-primary hover:underline";
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="w-full max-w-3xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-6">
         <div className="flex items-center justify-between"><h2 className="font-display text-2xl font-bold italic">Vehicles &amp; drivers</h2><button onClick={onClose} className="px-5 py-2 rounded-full border border-border font-bold text-sm tracking-wider hover:bg-muted">DONE</button></div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

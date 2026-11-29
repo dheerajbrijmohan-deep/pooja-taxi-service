@@ -38,7 +38,7 @@ function BonusModal({ row, month, onClose, onSaved, setError }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-md bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <div>
           <h2 className="font-display text-2xl font-bold italic">Bonus</h2>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -33,13 +34,13 @@ export default function FormModal({ title, fields, initial = {}, submitLabel = "
   let firstDone = false;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{title}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {fields.filter((f) => !f.show || f.show(v)).map((f) => {
             const id = `fm-${f.key}`;
-            const ref = !firstDone && f.type !== "file" ? ((firstDone = true), first) : undefined;
+            const ref = !firstDone && f.type !== "file" && f.type !== "date" ? ((firstDone = true), first) : undefined;
             return (
               <div key={f.key} className={f.span === 2 || f.type === "textarea" || f.type === "file" ? "sm:col-span-2" : ""}>
                 <label htmlFor={id} className="text-sm font-semibold mb-1 block">{f.label}</label>
@@ -49,6 +50,8 @@ export default function FormModal({ title, fields, initial = {}, submitLabel = "
                   </select>
                 ) : f.type === "textarea" ? (
                   <textarea id={id} ref={ref} className={field} rows={2} value={v[f.key]} onChange={set(f.key)} required={f.required} maxLength={f.max ?? 500} placeholder={f.placeholder} />
+                ) : f.type === "date" ? (
+                  <DateInput id={id} className={field} value={v[f.key]} onChange={(x) => setV((p) => ({ ...p, [f.key]: x }))} required={f.required} max={f.max} fromYear={2000} />
                 ) : f.type === "file" ? (
                   <input id={id} type="file" accept="image/*,application/pdf" className={field} onChange={set(f.key)} required={f.required} />
                 ) : (

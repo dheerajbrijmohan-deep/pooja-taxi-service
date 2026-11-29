@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { fmtDate, money, todayIST } from "../lib/format.js";
 import ConfirmSave from "./ConfirmSave.jsx";
+import DateInput from "./DateInput.jsx";
 
 const field =
   "w-full rounded-md border border-input bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
@@ -40,11 +41,11 @@ export default function TaxiLedgerForm({ entry, drivers, vehicles, isAdmin, onSa
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-lg bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{entry ? "Edit entry" : "Advance / damage / salary"}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><L id="tl-date">Date</L><input id="tl-date" ref={first} type="date" className={field} value={f.entry_date} max={todayIST()} onChange={set("entry_date")} required /></div>
+          <div><L id="tl-date">Date</L><DateInput id="tl-date" className={field} value={f.entry_date} max={todayIST()} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, entry_date: v }))} required /></div>
           <div>
             <L id="tl-kind">Type</L>
             <select id="tl-kind" className={field} value={f.kind} onChange={set("kind")}>

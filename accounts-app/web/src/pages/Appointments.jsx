@@ -5,6 +5,7 @@ import { useAuth } from "../auth.jsx";
 import AppointmentForm from "../components/AppointmentForm.jsx";
 import { ACTIVE, SLOTS, STATUS_STYLE, addDays, slotLabel, slotOver, weekday } from "../lib/appointments.js";
 import { fmtDate, todayIST } from "../lib/format.js";
+import DateInput from "../components/DateInput.jsx";
 
 const btn = "px-3 py-1.5 rounded-full border font-bold text-[11px] tracking-wider";
 
@@ -128,7 +129,7 @@ export default function Appointments() {
         <div className="inline-flex rounded-full border border-border overflow-hidden bg-card">
           {tab("today", "TODAY")}{tab("tomorrow", "TOMORROW")}{tab("week", "THIS WEEK")}{tab("date", "PICK A DATE")}
         </div>
-        {view === "date" && <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose date" className="rounded-md border border-input bg-white px-3 py-2 text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40" />}
+        {view === "date" && <DateInput value={date} fromYear={2024} onChange={(v) => v !== undefined && setDate(v)} aria-label="Choose date" className="rounded-md border border-input bg-white px-3 py-2 text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40" />}
       </div>
 
       {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}

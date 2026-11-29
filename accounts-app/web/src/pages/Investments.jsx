@@ -5,6 +5,7 @@ import { DisbursementForm, LoanForm } from "../components/LoanForms.jsx";
 import PaybackChart from "../components/PaybackChart.jsx";
 import { useBusiness } from "../components/BusinessLayout.jsx";
 import { fmtDate, money } from "../lib/format.js";
+import DateInput from "../components/DateInput.jsx";
 
 const fmtMonth = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", month: "short", year: "numeric" });
 const pct = (n) => (n === null || n === undefined ? "—" : `${n}%`);
@@ -150,9 +151,9 @@ export default function Investments() {
           <h2 className="text-xs font-semibold tracking-widest text-muted-foreground">INVESTMENTS {list && `(${rows.length})`}</h2>
           <div className="flex flex-wrap gap-3">
             <label className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground">FROM
-              <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={sel} aria-label="From date" /></label>
+              <DateInput value={from} max={to || undefined} fromYear={2024} onChange={(v) => v !== undefined && setFrom(v)} className={sel} aria-label="From date" /></label>
             <label className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground">TO
-              <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={sel} aria-label="To date" /></label>
+              <DateInput value={to} min={from || undefined} fromYear={2024} onChange={(v) => v !== undefined && setTo(v)} className={sel} aria-label="To date" /></label>
             {(from || to) && <button onClick={() => { setFrom(""); setTo(""); }} className="text-xs font-bold tracking-wider text-primary hover:underline">ALL TIME</button>}
             <select value={cat} onChange={(e) => setCat(e.target.value)} className={sel} aria-label="Filter by category"><option value="">All categories</option>{cats.map((c) => <option key={c}>{c}</option>)}</select>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search what, who…" aria-label="Search investments" className={`${sel} w-full sm:w-64`} />

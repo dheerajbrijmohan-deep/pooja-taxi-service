@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { fmtDate, money, to12, todayIST } from "../lib/format.js";
+import DateInput from "./DateInput.jsx";
 
 const shiftDay = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8) + n)).toISOString().slice(0, 10);
 const num = (v) => (v == null ? "" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
@@ -63,7 +64,7 @@ export default function TaxiDayAllCars({ tick, onOpen, onDownload, busy }) {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-xs font-semibold tracking-widest text-muted-foreground mr-2">ALL CARS ON</h2>
           <button className={dayBtn} onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day">‹</button>
-          <input type="date" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Choose day" className={fld} />
+          <DateInput value={day} max={today} fromYear={2024} onChange={(v) => v !== undefined && setDay(v)} aria-label="Choose day" className={fld} />
           <button className={dayBtn} onClick={() => setDay(shiftDay(day, 1))} disabled={day >= today} aria-label="Next day">›</button>
           {day !== today && <button onClick={() => setDay(today)} className="text-xs font-bold tracking-wider text-primary hover:underline ml-1">TODAY</button>}
           <span className="font-display text-lg font-bold italic ml-2">{new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8))).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
@@ -112,8 +113,8 @@ export default function TaxiDayAllCars({ tick, onOpen, onDownload, busy }) {
 
       <div className="flex flex-wrap items-end gap-3 p-4 border-t border-border bg-muted/40">
         <div className="text-xs font-semibold tracking-widest text-muted-foreground mr-1 pb-2">DOWNLOAD HISTORY</div>
-        <label className="text-xs font-semibold">From<br /><input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={fld} aria-label="History from" /></label>
-        <label className="text-xs font-semibold">To<br /><input type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} className={fld} aria-label="History to" /></label>
+        <label className="text-xs font-semibold">From<br /><DateInput value={from} max={to} fromYear={2024} onChange={(v) => v !== undefined && setFrom(v)} className={fld} aria-label="History from" /></label>
+        <label className="text-xs font-semibold">To<br /><DateInput value={to} min={from} max={today} fromYear={2024} onChange={(v) => v !== undefined && setTo(v)} className={fld} aria-label="History to" /></label>
         <label className="text-xs font-semibold">Car<br />
           <select value={car} onChange={(e) => setCar(e.target.value)} className={fld} aria-label="History car">
             <option value="">All cars</option>{cars.filter((v) => v.active).map((v) => <option key={v.id} value={v.code}>{v.code.slice(-4)}{v.model ? ` · ${v.model}` : ""}</option>)}

@@ -5,6 +5,7 @@ import ConfirmSave from "../components/ConfirmSave.jsx";
 import PassCard from "../components/PassCard.jsx";
 import { fmtVehicle } from "../lib/carwash.js";
 import { fmtDate, money, todayIST } from "../lib/format.js";
+import DateInput from "../components/DateInput.jsx";
 
 const PLANS = { Monthly: { washes: 4, days: 30 }, Quarterly: { washes: 12, days: 90 }, "Half-yearly": { washes: 24, days: 180 }, Annual: { washes: 48, days: 365 } };
 const RATES = { Hatchback: 250, Sedan: 350, SUV: 450 };
@@ -52,7 +53,7 @@ function NewPass({ onSaved, onClose }) {
     ["Valid", `${fmtDate(f.start_date)} to ${fmtDate(end)}`], ["Full washes", `${plan.washes} × ${money(RATES[f.vehicle_type])}`], ["Amount", `${money(amount)} · ${f.payment_mode}`]];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={(e) => { e.preventDefault(); setError(""); setConfirming(true); }} className="w-full max-w-xl bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">New membership</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -62,7 +63,7 @@ function NewPass({ onSaved, onClose }) {
           <div><L id="m-model">Model</L><input id="m-model" className={field} value={f.model} onChange={set("model")} placeholder="Swift Dzire" maxLength={100} /></div>
           <div><L id="m-type">Vehicle type</L><select id="m-type" className={field} value={f.vehicle_type} onChange={set("vehicle_type")}>{Object.keys(RATES).map((t) => <option key={t} value={t}>{t} — {money(RATES[t])} per wash</option>)}</select></div>
           <div><L id="m-plan">Plan</L><select id="m-plan" className={field} value={f.plan} onChange={set("plan")}>{Object.entries(PLANS).map(([p, v]) => <option key={p} value={p}>{p} — {v.washes} washes</option>)}</select></div>
-          <div><L id="m-start">Start date</L><input id="m-start" type="date" required className={field} value={f.start_date} onChange={set("start_date")} /></div>
+          <div><L id="m-start">Start date</L><DateInput id="m-start" required className={field} value={f.start_date} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, start_date: v }))} /></div>
           <div><L id="m-mode">Payment mode</L><select id="m-mode" className={field} value={f.payment_mode} onChange={set("payment_mode")}><option>Cash</option><option>Online</option><option>Credit</option></select></div>
         </div>
         <div className="rounded-xl bg-muted/70 border border-border p-4 text-sm">
@@ -100,7 +101,7 @@ function Holidays({ isAdmin, onClose }) {
   const del = async (h) => { if (window.confirm(`Remove ${h.name} (${fmtDate(h.holiday_date)})?`)) { try { await api(`carwash/holidays/${h.id}`, { method: "DELETE" }); load(); } catch (err) { setError(err.message); } } };
   const today = todayIST();
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="w-full max-w-lg bg-card rounded-2xl p-6 md:p-8 shadow-card border border-border">
         <div className="flex items-start justify-between gap-4 mb-3">
           <div><h2 className="font-display text-2xl font-bold italic">Public holidays</h2><p className="text-sm text-muted-foreground">Passes are not valid on these days, nor on Saturdays and Sundays.</p></div>
@@ -108,7 +109,7 @@ function Holidays({ isAdmin, onClose }) {
         </div>
         {isAdmin && (
           <form onSubmit={add} className="flex flex-wrap gap-2 mb-3">
-            <input type="date" required value={d} onChange={(e) => setD(e.target.value)} className={`${field} w-auto`} aria-label="Holiday date" />
+            <DateInput required value={d} fromYear={2024} onChange={(v) => v !== undefined && setD(v)} className={`${field} w-auto`} aria-label="Holiday date" />
             <input required value={n} onChange={(e) => setN(e.target.value)} placeholder="Holiday name" maxLength={100} className={`${field} flex-1 min-w-40`} aria-label="Holiday name" />
             <button className="px-5 py-2.5 rounded-full bg-primary text-primary-foreground font-bold text-xs tracking-wider hover:opacity-90">ADD</button>
           </form>

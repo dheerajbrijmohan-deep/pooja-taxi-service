@@ -4,6 +4,9 @@ import { WASH_SERVICES, fmtVehicle } from "../lib/carwash.js";
 import { ACTIVE, SLOTS, slotLabel, slotOver } from "../lib/appointments.js";
 import { fmtDate, todayIST } from "../lib/format.js";
 import ConfirmSave from "./ConfirmSave.jsx";
+import DateInput from "./DateInput.jsx";
+import CustomerHint from "./CustomerHint.jsx";
+import useCustomerLookup from "../lib/useCustomerLookup.js";
 
 const field = "w-full rounded-md border border-input bg-white px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary";
 
@@ -41,6 +44,7 @@ export default function AppointmentForm({ appointment, initial = {}, onSaved, on
   }, [f.appt_date, appointment?.id]);
 
   const today = todayIST();
+  const lookup = useCustomerLookup(f, setF, !appointment, ["name", "mobile", "vehicle_number", "vehicle_type", "model"]);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const over = (h) => f.appt_date === today && slotOver(h, nowHour);
 
@@ -73,11 +77,11 @@ export default function AppointmentForm({ appointment, initial = {}, onSaved, on
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:items-center justify-center p-3 sm:p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-start md:[&>*]:my-auto justify-center p-3 sm:p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="w-full max-w-xl bg-card rounded-2xl p-5 md:p-8 shadow-card border border-border space-y-4">
         <h2 className="font-display text-2xl font-bold italic">{appointment ? "Change appointment" : "Book appointment"}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><L id="ap-date">Date</L><input id="ap-date" type="date" min={today} className={field} value={f.appt_date} onChange={set("appt_date")} required /></div>
+          <div><L id="ap-date">Date</L><DateInput id="ap-date" min={today} className={field} value={f.appt_date} fromYear={+today.slice(0, 4)} toYear={+today.slice(0, 4) + 2} onChange={(v) => setF((p) => ({ ...p, appt_date: v }))} required /></div>
           <div>
             <L id="ap-slot">Time slot (2 hours)</L>
             <select id="ap-slot" className={field} value={f.slot_hour} onChange={set("slot_hour")} required>
@@ -95,6 +99,7 @@ export default function AppointmentForm({ appointment, initial = {}, onSaved, on
             if (e.target.value.length < p.vehicle_number.length && v === p.vehicle_number) v = fmtVehicle(v.replace(/[^A-Z0-9]/g, "").slice(0, -1));
             return { ...p, vehicle_number: v };
           })} /></div>
+          <div className="sm:col-span-2"><CustomerHint lookup={lookup} /></div>
           <div><L id="ap-type">Type</L><select id="ap-type" className={field} value={f.vehicle_type} onChange={set("vehicle_type")}><option>Car</option><option>Bike</option><option>Auto</option></select></div>
           <div><L id="ap-model">Model</L><input id="ap-model" className={field} value={f.model} onChange={set("model")} maxLength={100} placeholder="Swift Dzire" /></div>
           <div><L id="ap-service">Service</L><select id="ap-service" className={field} value={f.service} onChange={set("service")}><option value="">Select…</option>{WASH_SERVICES.map((s) => <option key={s}>{s}</option>)}</select></div>
