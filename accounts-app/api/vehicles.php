@@ -185,7 +185,7 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
                     'cng_kg' => $r['on_leave'] ? null : $r['cng_kg'], 'cng_amount' => $r['on_leave'] ? null : $r['cng_amount'], 'cng1_amount' => $r['on_leave'] ? null : $r['cng1_amount'], 'cng2_amount' => $r['on_leave'] ? null : $r['cng2_amount'], 'toll_cash' => $r['on_leave'] ? null : $r['toll_cash'], 'toll_online' => $r['on_leave'] ? null : $r['toll_online'], 'toll' => $r['on_leave'] ? null : $r['toll'], 'petrol_ltr' => $r['on_leave'] ? null : $r['petrol_ltr'], 'petrol_amount' => $r['on_leave'] ? null : $r['petrol_amount'],
                     'total_earning' => $r['on_leave'] ? null : $r['total_earning'], 'payout' => $r['on_leave'] ? null : $r['payout'], 'online_transfer' => $r['on_leave'] ? null : $r['online_transfer'], 'parking' => $r['on_leave'] ? null : $r['parking'],
                     'cash_to_collect' => $r['on_leave'] ? null : $r['cash_to_collect'], 'cash_received' => $r['on_leave'] ? null : $r['cash_received'], 'driver_share' => $r['on_leave'] ? null : $r['driver_share'], 'share_pct' => $r['share_pct'],
-                    'advance_paid' => $advance > 0 ? $advance : null, 'on_leave' => $r['on_leave'], 'supplies' => $r['on_leave'] ? null : $r['supplies'], 'other_items' => $r['other_items'], 'status' => $r['notes']]);
+                    'advance_paid' => $advance > 0 ? $advance : null, 'on_leave' => $r['on_leave'], 'leave_reason' => $r['leave_reason'], 'supplies' => $r['on_leave'] ? null : $r['supplies'], 'other_items' => $r['other_items'], 'status' => $r['on_leave'] ? implode(' · ', array_filter([$r['leave_reason'] ?: 'Leave', $r['notes']])) : $r['notes']]);
                 $row['average'] = $row['km'] && $row['total_earning'] !== null ? round($row['total_earning'] / $row['km'], 2) : null;
                 $row['run_charge'] = $runCharge;
                 $row['cost'] = round($cost, 2);
@@ -230,7 +230,7 @@ function taxi_sheet(PDO $pdo, array $car, string $from, string $to): array {
     $tollAccount = ['recharged_month' => round(array_sum(array_column($recharges, 'amount')), 2), 'collected_month' => $tot['toll'], 'recharged_all' => $rechargedAll, 'collected_all' => $collectedAll,
         'to_recover' => round($rechargedAll - $collectedAll, 2), 'recharges' => $recharges];
 
-    return ['vehicle' => ['id' => $vid, 'code' => $car['code'], 'model' => $car['model'], 'emi_per_day' => $emiDay, 'maintenance_per_day' => $maintDay, 'run_day_charge' => $chargeDay, 'cost_mode' => $fuelShare ? 'fuel_share' : 'full', 'driver_id' => $car['driver_id'] === null ? null : (int) $car['driver_id'], 'driver_name' => $drivers[(int) ($car['driver_id'] ?? 0)] ?? ''],
+    return ['vehicle' => ['id' => $vid, 'code' => $car['code'], 'model' => $car['model'], 'emi_per_day' => $emiDay, 'maintenance_per_day' => $maintDay, 'run_day_charge' => $chargeDay, 'mgmt_cut_pct' => (float) ($car['mgmt_cut_pct'] ?? 0), 'cost_mode' => $fuelShare ? 'fuel_share' : 'full', 'driver_id' => $car['driver_id'] === null ? null : (int) $car['driver_id'], 'driver_name' => $drivers[(int) ($car['driver_id'] ?? 0)] ?? ''],
         'month' => substr($from, 0, 7), 'rows' => $rows, 'totals' => $tot, 'since_start' => $since, 'toll_account' => $tollAccount];
 }
 

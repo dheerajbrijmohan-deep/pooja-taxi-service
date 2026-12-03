@@ -60,7 +60,7 @@ export default function TaxiNetProfit() {
               <tbody className="divide-y divide-border">
                 {d.cars.map((c) => (
                   <tr key={c.id}>
-                    <td className={`${td} font-semibold`}>{c.code.slice(-4)}<span className="text-muted-foreground font-normal"> · {c.model}</span></td>
+                    <td className={`${td} font-semibold`}>{c.code.slice(-4)}<span className="text-muted-foreground font-normal"> · {c.model}</span>{c.partner && <div className="text-[11px] font-normal text-muted-foreground">owner's car: only our cut counts (car profit {num(c.car_profit)})</div>}</td>
                     <td className={td}>{c.driver || "—"}</td><td className={td}>{c.days_run}</td>
                     <td className={td}>{num(c.total_earning)}</td><td className={td}>{num(c.payout)}</td><td className={td}>{num(c.cost)}</td>
                     <td className={`${td} font-bold ${c.profit < 0 ? "text-destructive" : ""}`}>{num(c.profit)}</td>

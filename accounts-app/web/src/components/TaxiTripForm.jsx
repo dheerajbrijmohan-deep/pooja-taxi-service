@@ -14,8 +14,9 @@ const NUM = ["start_km", "end_km", "cng1_kg", "cng1_amount", "cng2_kg", "cng2_am
 const blank = (drivers, vehicles, last) => ({
   trip_date: todayIST(), driver_id: String(last?.driver_id ?? drivers[0]?.id ?? ""), vehicle_id: String(last?.vehicle_id ?? vehicles[0]?.id ?? ""),
   shift: "Day", in_time: "", out_time: "", start_km: last?.end_km != null ? String(last.end_km) : "", end_km: "", cng1_kg: "", cng1_amount: "", cng2_kg: "", cng2_amount: "", petrol_ltr: "", petrol_amount: "",
-  total_earning: "", payout: "", online_transfer: "", parking: "", toll_cash: "", toll_online: "", advance: "", on_leave: false, notes: "",
+  total_earning: "", payout: "", online_transfer: "", parking: "", toll_cash: "", toll_online: "", advance: "", on_leave: false, leave_reason: "Leave", notes: "",
 });
+const LEAVE_REASONS = ["Leave", "Driver not available", "Vehicle damage", "Vehicle under servicing"];
 
 // Manager's daily entry for a driver. Share, cash to collect and gain are shown live but worked out by the server.
 export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, onSaved, onClose }) {
@@ -26,7 +27,7 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
       const car = vehicles.find((v) => String(v.id) === String(preset.vehicle_id));
       return { ...b, ...(preset.trip_date ? { trip_date: preset.trip_date } : {}), vehicle_id: String(preset.vehicle_id ?? b.vehicle_id), driver_id: String(preset.driver_id ?? car?.driver_id ?? b.driver_id), start_km: preset.start_km != null ? String(preset.start_km) : b.start_km };
     }
-    const o = { ...trip, driver_id: String(trip.driver_id), vehicle_id: trip.vehicle_id == null ? "" : String(trip.vehicle_id) };
+    const o = { ...trip, driver_id: String(trip.driver_id), vehicle_id: trip.vehicle_id == null ? "" : String(trip.vehicle_id), leave_reason: trip.leave_reason || "Leave" };
     NUM.forEach((k) => { o[k] = trip[k] == null || trip[k] === 0 ? "" : String(trip[k]); });
     return o;
   });
@@ -85,7 +86,7 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
   };
 
   const summary = f.on_leave
-    ? [["Date", fmtDate(f.trip_date)], ["Driver", driver?.name ?? ""], ["Car", car ? car.code.slice(-4) : ""], ["Day", "Leave / did not run"], ...(n("advance") ? [["Advance paid", money(n("advance"))]] : [])]
+    ? [["Date", fmtDate(f.trip_date)], ["Driver", driver?.name ?? ""], ["Car", car ? car.code.slice(-4) : ""], ["Day", f.leave_reason || "Leave / did not run"], ...(n("advance") ? [["Advance paid", money(n("advance"))]] : [])]
     : [["Date", fmtDate(f.trip_date)], ["Driver", driver?.name ?? ""], ["Car", car ? car.code.slice(-4) : ""], ["Total earning", money(n("total_earning"))], ["Payout", money(n("payout"))],
        ["CNG fill 1 (owner UPI)", money(n("cng1_amount"))], ...(n("cng2_amount") ? [["CNG fill 2 (driver paid)", money(n("cng2_amount"))]] : []),
        ["Online transfer", money(n("online_transfer"))], ["Parking", money(n("parking"))], ...(n("toll_cash") || n("toll_online") ? [["Toll from customer", `${money(n("toll_cash"))} cash · ${money(n("toll_online"))} online`]] : []), ["Cash to collect", money(cash)], ...(n("advance") ? [["Advance paid", money(n("advance"))]] : [])];
@@ -122,10 +123,15 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
         </div>
 
         <label className="flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={f.on_leave} onChange={(e) => setF((p) => ({ ...p, on_leave: e.target.checked }))} className="w-4 h-4" /> Leave / did not run (no earning for the day)
+          <input type="checkbox" checked={f.on_leave} onChange={(e) => setF((p) => ({ ...p, on_leave: e.target.checked }))} className="w-4 h-4" /> Car did not run today (no earning for the day)
         </label>
 
-        {f.on_leave && <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">{num("advance", "Advance paid ₹", { hint: "given to the driver today; taken off the salary slip" })}</div>}
+        {f.on_leave && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <div><L id="tt-reason">Why did it not run?</L><select id="tt-reason" className={field} value={f.leave_reason} onChange={set("leave_reason")}>{LEAVE_REASONS.map((r) => <option key={r}>{r}</option>)}</select><p className="text-xs text-muted-foreground mt-1">no earning, no cut, nothing added to the owner's account</p></div>
+            {num("advance", "Advance paid ₹", { hint: "given to the driver today; taken off the salary slip" })}
+          </div>
+        )}
 
         {!f.on_leave && (
           <>

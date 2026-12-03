@@ -88,7 +88,7 @@ export default function TaxiAccount() {
   return (
     <div className="max-w-full">
       <h1 className="font-display text-4xl font-bold italic">{v.account_name}</h1>
-      <p className="text-sm text-muted-foreground mt-1 mb-6">Car {v.code.slice(-4)}{v.model ? ` · ${v.model}` : ""} · profits are deposited to <b>{v.deposit_to || "the deposit account"}</b> · management {money(v.run_day_charge)} on every day the car runs</p>
+      <p className="text-sm text-muted-foreground mt-1 mb-6">Car {v.code.slice(-4)}{v.model ? ` · ${v.model}` : ""} · profits are deposited to <b>{v.deposit_to || "the deposit account"}</b> · {v.mgmt_cut_pct > 0 ? <>management keeps <b>{v.mgmt_cut_pct}%</b> of each running day's profit (nothing on days the car does not run or runs at a loss)</> : <>management {money(v.run_day_charge)} on every day the car runs</>}</p>
 
       {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
       {notice && <p className="text-sm text-primary font-semibold mb-4">{notice}</p>}
@@ -201,7 +201,7 @@ export default function TaxiAccount() {
           </table>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground -mt-8 mb-10">Profit = Payout − Driver share − CNG − Petrol − Management. The rows come from the car's own sheet, so any change there shows here. Pressing DEPOSIT stamps the day with today's date and remembers the amount; if the day is edited afterwards it is flagged. Days with a loss are netted into what is deposited. Other expenses (parking etc.) are not part of this profit.</p>
+      <p className="text-xs text-muted-foreground -mt-8 mb-10">Profit = Payout − Driver share − CNG − Petrol − Management{v.mgmt_cut_pct > 0 ? ` (${v.mgmt_cut_pct}% of the day's profit)` : ""}. The rows come from the car's own sheet, so any change there shows here. Pressing DEPOSIT stamps the day with today's date and remembers the amount; if the day is edited afterwards it is flagged. Days with a loss are netted into what is deposited. Other expenses (parking etc.) are not part of this profit.</p>
 
       <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
         <div>

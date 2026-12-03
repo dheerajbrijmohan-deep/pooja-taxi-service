@@ -22,12 +22,15 @@ function ta_rows(PDO $pdo, array $car, string $from, string $to): array {
     $st = $pdo->prepare('SELECT * FROM taxi_trips WHERE vehicle_id = ? AND on_leave = 0 AND trip_date >= ? AND trip_date <= ? ORDER BY trip_date, id');
     $st->execute([(int) $car['id'], $from, $to]);
     $charge = (float) $car['run_day_charge'];
+    $pct = (float) ($car['mgmt_cut_pct'] ?? 0); // a car that belongs to someone else: the management keeps this % of each day's profit (instead of a fixed charge)
     $rows = []; $charged = [];
     foreach ($st->fetchAll() as $t) {
         $r = taxi_trip_row($t);
-        $mgmt = isset($charged[$t['trip_date']]) ? 0.0 : $charge; // the management charge is taken once for each day the car runs
+        $before = $r['payout'] - $r['driver_share'] - $r['cng_amount'] - $r['petrol_amount']; // the day's profit before the management's share
+        if ($pct > 0) $mgmt = round(max(0.0, $before) * $pct / 100, 2); // a loss day pays no cut; the loss stays with the car's owner
+        else $mgmt = isset($charged[$t['trip_date']]) ? 0.0 : $charge; // the management charge is taken once for each day the car runs
         $charged[$t['trip_date']] = true;
-        $profit = round($r['payout'] - $r['driver_share'] - $r['cng_amount'] - $r['petrol_amount'] - $mgmt, 2);
+        $profit = round($before - $mgmt, 2);
         $dep = $t['deposited_on'] !== null;
         $rows[] = ['trip_id' => $r['id'], 'date' => $t['trip_date'], 'driver_name' => $drivers[$r['driver_id']] ?? '', 'total_earning' => $r['total_earning'], 'payout' => $r['payout'],
             'driver_share' => $r['driver_share'], 'cng_amount' => $r['cng_amount'], 'petrol_amount' => $r['petrol_amount'], 'management' => $mgmt, 'profit' => $profit,
@@ -36,6 +39,11 @@ function ta_rows(PDO $pdo, array $car, string $from, string $to): array {
             'changed' => $dep && abs((float) $t['deposited_amount'] - $profit) > 0.005]; // the day was edited after it was deposited
     }
     return $rows;
+}
+
+// What the management keeps from a car over a period (the car's own earning when it belongs to someone else).
+function ta_mgmt_total(PDO $pdo, array $car, string $from, string $to): float {
+    return round(array_sum(array_column(ta_rows($pdo, $car, $from, $to), 'management')), 2);
 }
 
 function ta_totals(array $rows): array {
@@ -118,7 +126,7 @@ function taxi_account_route(string $method, string $path, array $user): void {
         $all = ta_totals(ta_rows($pdo, $car, '1900-01-01', '9999-12-31'));
         $dm = ta_deposits($pdo, $car);
         $thisMonth = array_values(array_filter($dm, fn($m) => $m['month'] === substr($today, 0, 7)))[0] ?? ['total' => 0.0, 'days' => 0];
-        json_out(['vehicle' => ['id' => (int) $car['id'], 'code' => $car['code'], 'model' => $car['model'], 'account_name' => $car['account_name'], 'deposit_to' => $car['deposit_to'], 'run_day_charge' => (float) $car['run_day_charge']],
+        json_out(['vehicle' => ['id' => (int) $car['id'], 'code' => $car['code'], 'model' => $car['model'], 'account_name' => $car['account_name'], 'deposit_to' => $car['deposit_to'], 'run_day_charge' => (float) $car['run_day_charge'], 'mgmt_cut_pct' => (float) ($car['mgmt_cut_pct'] ?? 0)],
             'from' => $from, 'to' => $to, 'rows' => $rows, 'totals' => ta_totals($rows), 'all_time' => $all, 'today' => $today,
             'deposited_this_month' => ['month' => substr($today, 0, 7), 'amount' => $thisMonth['total'], 'days' => $thisMonth['days']]]);
     }
