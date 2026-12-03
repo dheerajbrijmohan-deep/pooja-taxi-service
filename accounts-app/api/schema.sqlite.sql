@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS taxi_vehicles (
   emi_per_day REAL NOT NULL DEFAULT 0,
   run_day_charge REAL NOT NULL DEFAULT 0,
   mgmt_cut_pct REAL NOT NULL DEFAULT 0,
+  account_start TEXT NULL,
   maintenance_per_day REAL NOT NULL DEFAULT 0,
   cost_mode TEXT NOT NULL DEFAULT 'full',
   active INTEGER NOT NULL DEFAULT 1,
@@ -479,3 +480,14 @@ CREATE TABLE IF NOT EXISTS taxi_fastag_recharges (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_fastag_vehicle ON taxi_fastag_recharges (vehicle_id, recharge_date);
+
+CREATE TABLE IF NOT EXISTS taxi_partner_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vehicle_id INTEGER NOT NULL,
+  pay_date TEXT NOT NULL,
+  amount REAL NOT NULL,
+  mode TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

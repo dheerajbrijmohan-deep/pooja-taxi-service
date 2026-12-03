@@ -19,6 +19,7 @@ function ta_car(PDO $pdo, int $id): array {
 
 function ta_rows(PDO $pdo, array $car, string $from, string $to): array {
     $drivers = array_column($pdo->query('SELECT id, name FROM taxi_drivers')->fetchAll(), 'name', 'id');
+    if (!empty($car['account_start']) && $from < $car['account_start']) $from = $car['account_start']; // days before the account starts do not count
     $st = $pdo->prepare('SELECT * FROM taxi_trips WHERE vehicle_id = ? AND on_leave = 0 AND trip_date >= ? AND trip_date <= ? ORDER BY trip_date, id');
     $st->execute([(int) $car['id'], $from, $to]);
     $charge = (float) $car['run_day_charge'];
@@ -125,10 +126,35 @@ function taxi_account_route(string $method, string $path, array $user): void {
         $rows = ta_rows($pdo, $car, $from, $to);
         $all = ta_totals(ta_rows($pdo, $car, '1900-01-01', '9999-12-31'));
         $dm = ta_deposits($pdo, $car);
+        $ps = $pdo->prepare('SELECT * FROM taxi_partner_payments WHERE vehicle_id = ? ORDER BY pay_date DESC, id DESC'); $ps->execute([(int) $car['id']]);
+        $payments = array_map(fn($p) => ['id' => (int) $p['id'], 'date' => $p['pay_date'], 'amount' => (float) $p['amount'], 'mode' => $p['mode'], 'note' => $p['note']], $ps->fetchAll());
+        $paidTotal = round(array_sum(array_column($payments, 'amount')), 2);
+        $all['payments'] = $paidTotal; $all['to_pay'] = round($all['pending'] - $paidTotal, 2); // what is still owed: the days not yet deposited, less the payments made in any amount
         $thisMonth = array_values(array_filter($dm, fn($m) => $m['month'] === substr($today, 0, 7)))[0] ?? ['total' => 0.0, 'days' => 0];
-        json_out(['vehicle' => ['id' => (int) $car['id'], 'code' => $car['code'], 'model' => $car['model'], 'account_name' => $car['account_name'], 'deposit_to' => $car['deposit_to'], 'run_day_charge' => (float) $car['run_day_charge'], 'mgmt_cut_pct' => (float) ($car['mgmt_cut_pct'] ?? 0)],
-            'from' => $from, 'to' => $to, 'rows' => $rows, 'totals' => ta_totals($rows), 'all_time' => $all, 'today' => $today,
+        json_out(['vehicle' => ['id' => (int) $car['id'], 'code' => $car['code'], 'model' => $car['model'], 'account_name' => $car['account_name'], 'deposit_to' => $car['deposit_to'], 'run_day_charge' => (float) $car['run_day_charge'], 'mgmt_cut_pct' => (float) ($car['mgmt_cut_pct'] ?? 0), 'account_start' => $car['account_start'] ?? null],
+            'payments' => $payments, 'from' => $from, 'to' => $to, 'rows' => $rows, 'totals' => ta_totals($rows), 'all_time' => $all, 'today' => $today,
             'deposited_this_month' => ['month' => substr($today, 0, 7), 'amount' => $thisMonth['total'], 'days' => $thisMonth['days']]]);
+    }
+
+    // ---- payments to the owner of the car, in any amount
+    if ($method === 'POST' && $path === 'taxi/account/payment') {
+        $b = body();
+        $car = ta_car($pdo, (int) ($b['vehicle_id'] ?? 0));
+        if ($car['account_name'] === '') fail('This car has no account sheet', 404);
+        $date = trim((string) ($b['pay_date'] ?? ''));
+        if (!cw_valid_date($date) || $date > $today) fail('Enter the date of the payment (not in the future)', 422);
+        $amt = $b['amount'] ?? null;
+        if (!is_numeric($amt) || $amt <= 0 || $amt > 100000000) fail('Enter a valid amount', 422);
+        $mode = (string) ($b['mode'] ?? '');
+        if (!in_array($mode, ['UPI', 'Cash', 'Bank'], true)) fail('Choose UPI, Cash or Bank', 422);
+        $note = trim((string) ($b['note'] ?? ''));
+        if (mb_strlen($note) > 200) fail('The note is too long', 422);
+        $pdo->prepare('INSERT INTO taxi_partner_payments (vehicle_id, pay_date, amount, mode, note, created_by) VALUES (?,?,?,?,?,?)')->execute([(int) $car['id'], $date, round((float) $amt, 2), $mode, $note, $user['id']]);
+        json_out(['id' => (int) $pdo->lastInsertId()], 201);
+    }
+    if ($method === 'DELETE' && preg_match('#^taxi/account/payment/(\d+)$#', $path, $m)) {
+        $pdo->prepare('DELETE FROM taxi_partner_payments WHERE id = ?')->execute([(int) $m[1]]);
+        json_out(['ok' => true]);
     }
 
     // ---- everything deposited so far, newest first: by month of the deposit, then by the day it was deposited

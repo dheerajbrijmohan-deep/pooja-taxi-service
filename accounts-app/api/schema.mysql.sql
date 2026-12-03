@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS taxi_vehicles (
   emi_per_day DECIMAL(10,2) NOT NULL DEFAULT 0,
   run_day_charge DECIMAL(10,2) NOT NULL DEFAULT 0,
   mgmt_cut_pct DECIMAL(5,2) NOT NULL DEFAULT 0,
+  account_start DATE NULL,
   maintenance_per_day DECIMAL(10,2) NOT NULL DEFAULT 0,
   cost_mode VARCHAR(20) NOT NULL DEFAULT 'full',
   active TINYINT(1) NOT NULL DEFAULT 1,
@@ -487,4 +488,16 @@ CREATE TABLE IF NOT EXISTS taxi_fastag_recharges (
   created_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_fastag_vehicle (vehicle_id, recharge_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS taxi_partner_payments (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  vehicle_id INT UNSIGNED NOT NULL,
+  pay_date DATE NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  mode VARCHAR(10) NOT NULL DEFAULT '',
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  created_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_partner_pay_vehicle (vehicle_id, pay_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

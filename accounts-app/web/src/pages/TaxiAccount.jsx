@@ -33,6 +33,7 @@ export default function TaxiAccount() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState(null); // { due?, prefill? }
+  const [payForm, setPayForm] = useState(false); // the "pay jiju" box
   const [hist, setHist] = useState(null);  // deposit history: null = closed, otherwise the data
   const [openMonth, setOpenMonth] = useState("");
   const latest = useRef(0);
@@ -72,6 +73,18 @@ export default function TaxiAccount() {
   const depositOne = (r) => act(() => api("taxi/account/deposit", { method: "POST", body: { trip_ids: [r.trip_id] } }), (x) => `${fmtDate(r.date)}: ${money(x.amount)} marked as deposited on ${fmtDate(x.on)}.`);
   const undo = (r) => window.confirm(`Remove the deposit mark from ${fmtDate(r.date)} (${money(r.deposited_amount)} deposited on ${fmtDate(r.deposited_on)})?`) && act(() => api("taxi/account/undeposit", { method: "POST", body: { trip_id: r.trip_id } }));
 
+  const payFields = [
+    { key: "pay_date", label: "Date paid", type: "date", required: true },
+    { key: "amount", label: "Amount ₹", type: "number", step: "0.01", required: true },
+    { key: "mode", label: "How was it paid?", type: "select", options: ["UPI", "Cash", "Bank"], required: true },
+    { key: "note", label: "Note", type: "text", placeholder: "e.g. November first half" },
+  ];
+  const submitPay = async (x) => {
+    await api("taxi/account/payment", { method: "POST", body: { ...x, vehicle_id: Number(vehicleId), amount: Number(x.amount) || 0 } });
+    setPayForm(false); setNotice(`Payment of ${money(Number(x.amount) || 0)} recorded.`); load();
+  };
+  const removePay = (p) => window.confirm(`Remove the payment of ${money(p.amount)} made on ${fmtDate(p.date)}?`) && act(() => api(`taxi/account/payment/${p.id}`, { method: "DELETE" }));
+
   const dueFields = [
     { key: "kind", label: "What is it for?", type: "select", options: dues.kinds, required: true },
     { key: "description", label: "Details", type: "text", span: 2, placeholder: "e.g. insurance renewal 2026-27" },
@@ -94,7 +107,12 @@ export default function TaxiAccount() {
       {notice && <p className="text-sm text-primary font-semibold mb-4">{notice}</p>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Stat label="TO DEPOSIT (NET, ALL DAYS)" value={money(all.pending)} tone={all.pending < 0 ? "text-destructive" : ""} sub={`${all.pending_days} day${all.pending_days === 1 ? "" : "s"} waiting`} />
+        <div className="bg-card rounded-2xl shadow-card border border-border p-5">
+          <div className="text-[11px] font-semibold tracking-widest text-muted-foreground">TO PAY (NET, ALL DAYS)</div>
+          <div className={`font-display text-3xl font-bold mt-1 whitespace-nowrap ${all.to_pay < 0 ? "text-destructive" : ""}`}>{money(all.to_pay)}</div>
+          <div className="text-xs text-muted-foreground mt-1">{money(all.pending)} earned, not yet deposited{all.payments ? ` − ${money(all.payments)} paid` : ""} · {all.pending_days} day{all.pending_days === 1 ? "" : "s"}</div>
+          <button onClick={() => setPayForm(true)} className="text-xs font-bold tracking-wider text-primary hover:underline mt-2">+ PAY {v.account_name.replace(/'s account$/i, "").toUpperCase()}</button>
+        </div>
         <button onClick={toggleHistory} aria-expanded={!!hist} className="text-left bg-card rounded-2xl shadow-card border border-border p-5 hover:border-primary transition-colors">
           <div className="text-[11px] font-semibold tracking-widest text-muted-foreground">DEPOSITED THIS MONTH</div>
           <div className="font-display text-3xl font-bold mt-1 whitespace-nowrap">{money(data.deposited_this_month.amount)}</div>
@@ -104,6 +122,21 @@ export default function TaxiAccount() {
         <Stat label={view === "pending" ? "PROFIT (ALL TIME)" : `PROFIT · ${monthLabel(month).toUpperCase()}`} value={money(t.profit)} tone={t.profit < 0 ? "text-destructive" : ""} sub={`management ${money(t.management)}`} />
         <Stat label="MONEY TO ASK FOR" value={money(dues.totals.outstanding)} sub={`${money(dues.totals.to_ask)} not asked yet · ${money(dues.totals.asked)} asked`} />
       </div>
+
+      {data.payments.length > 0 && (
+        <section className="bg-card rounded-2xl shadow-card border border-border mb-6 overflow-hidden" aria-label="Payments">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-4 border-b border-border">
+            <h2 className="text-xs font-semibold tracking-widest text-muted-foreground">PAYMENTS MADE · ANY AMOUNT</h2>
+            <span className="text-sm font-semibold">All time: {money(all.payments)}</span>
+          </div>
+          <table className="w-full text-sm">
+            <thead><tr><th className={`${th} text-left`}>DATE</th><th className={`${th} text-right`}>AMOUNT</th><th className={`${th} text-left`}>HOW</th><th className={`${th} text-left`}>NOTE</th><th /></tr></thead>
+            <tbody>{data.payments.map((p) => (
+              <tr key={p.id} className="border-t border-border"><td className={td}>{fmtDate(p.date)}</td><td className={`${td} text-right font-semibold`}>{money(p.amount)}</td><td className={td}>{p.mode}</td><td className={`${td} whitespace-normal`}>{p.note}</td><td className={`${td} text-right`}><button className="text-xs font-bold tracking-wider text-destructive hover:underline" onClick={() => removePay(p)}>REMOVE</button></td></tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
 
       {hist && (
         <section className="bg-card rounded-2xl shadow-card border border-border mb-6 overflow-hidden" aria-label="Deposit history">
@@ -254,6 +287,7 @@ export default function TaxiAccount() {
         </div>
       </div>
 
+      {payForm && <FormModal title={`Pay ${v.account_name.replace(/'s account$/i, "")}`} fields={payFields} initial={{ pay_date: todayIST(), mode: "UPI" }} submitLabel="SAVE PAYMENT" onClose={() => setPayForm(false)} onSubmit={submitPay} />}
       {form && <FormModal title={form.due ? "Edit money to ask for" : "Add money to ask for"} fields={dueFields} submitLabel="SAVE" onClose={() => setForm(null)}
         initial={form.due ? { ...form.due, amount: String(form.due.amount), due_date: form.due.due_date ?? "" } : { kind: "Other", description: "", amount: "", due_date: "", note: "", ...form.prefill }} onSubmit={submitDue} />}
     </div>
