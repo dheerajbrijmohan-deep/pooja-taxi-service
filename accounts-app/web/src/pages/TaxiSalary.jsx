@@ -19,7 +19,8 @@ function Row({ label, value, muted }) {
   );
 }
 
-// Pooja Taxi driver salary slip for one car, one driver and one month (1st to last day, paid on the 3rd of the next month).
+const carLabel = (c) => (c === "All cars" ? c : c.slice(-4));
+// Pooja Taxi driver salary slip for one driver and one month: all the cars he drove (or one car) (1st to last day, paid on the 3rd of the next month).
 //   driver earning = the driver's share (30%) of each worked day's total earning;  net payable = driver earning - advances.
 // "Generate slip" works the figures out on the server and saves a permanent copy; saved slips are listed below and reopen exactly as generated.
 export default function TaxiSalary() {
@@ -42,8 +43,8 @@ export default function TaxiSalary() {
         const people = d.drivers.filter((x) => x.active);
         setVehicles(cars);
         setDrivers(people);
-        const first = cars.find((c) => c.driver_id) ?? cars[0]; // start on a car that has a driver
-        setCarId(first ? String(first.id) : "");
+        const first = cars.find((c) => c.driver_id) ?? cars[0]; // start on a driver who has a car
+        setCarId("0"); // all cars
         setDriverId(String(first?.driver_id ?? people[0]?.id ?? ""));
       })
       .catch((e) => setError(e.message));
@@ -68,21 +69,11 @@ export default function TaxiSalary() {
     return () => { live = false; };
   }, [carId, driverId, month]);
 
-  const pickCar = (id) => {
-    setCarId(id);
-    const car = vehicles.find((v) => String(v.id) === id);
-    if (car?.driver_id) setDriverId(String(car.driver_id)); // the driver assigned to that car (can still be changed)
-  };
-
-  // choosing a driver picks the car he is assigned to, so the two cannot be left mismatched by accident
-  const pickDriver = (id) => {
-    setDriverId(id);
-    const car = vehicles.find((v) => String(v.driver_id) === id);
-    if (car) setCarId(String(car.id));
-  };
+  const pickCar = (id) => setCarId(id);
+  const pickDriver = (id) => setDriverId(id); // the slip covers every car he drove unless one car is chosen
 
   const del = async (x) => {
-    if (!window.confirm(`Delete slip no. ${x.id} (${monthName(x.month)}, car ${x.car_code.slice(-4)}, ${inr(x.net_payable)})? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete slip no. ${x.id} (${monthName(x.month)}, ${x.car_code === "All cars" ? "all cars" : "car " + carLabel(x.car_code)}, ${inr(x.net_payable)})? This cannot be undone.`)) return;
     setError("");
     try {
       await api(`taxi/salary-slips/${x.id}`, { method: "DELETE" });
@@ -120,17 +111,18 @@ export default function TaxiSalary() {
 
   const s = saved ?? preview;
   const empty = !saved && preview && preview.days_worked + preview.leave_days === 0; // nothing to put on a slip: wrong car or month
-  const hisCar = vehicles.find((v) => String(v.driver_id) === driverId);
+  const hisCar = carId !== "0" ? vehicles.find((v) => String(v.driver_id) === driverId) : null;
 
   return (
     <div className="max-w-4xl">
       <div className="print:hidden mb-6">
         <h1 className="font-display text-4xl font-bold italic mb-2">Salary</h1>
-        <p className="text-muted-foreground mb-6">Driver salary slip. Choose the car, the driver and the month, then generate the slip. It is saved for future reference.</p>
+        <p className="text-muted-foreground mb-6">Driver salary slip. Choose the driver and the month: the slip adds up every car he drove. Choose a car only if you want that car alone. Then generate the slip. It is saved for future reference.</p>
         {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
         <div className="flex flex-wrap items-end gap-4">
-          <label className="text-sm font-semibold">Car number<br />
+          <label className="text-sm font-semibold">Car<br />
             <select value={carId} onChange={(e) => pickCar(e.target.value)} className={field} aria-label="Car number">
+              <option value="0">All cars</option>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.code}{v.model ? ` · ${v.model}` : ""}</option>)}
             </select>
           </label>
@@ -156,7 +148,7 @@ export default function TaxiSalary() {
 
       {empty && (
         <div role="alert" className="print:hidden bg-card rounded-2xl p-6 border border-destructive/50 text-sm mb-6">
-          <b>No entries for {preview.driver.name} on car {preview.car.code.slice(-4)} in {monthName(preview.month)}.</b>
+          <b>No entries for {preview.driver.name}{preview.car.id ? ` on car ${carLabel(preview.car.code)}` : ""} in {monthName(preview.month)}.</b>
           <div className="text-muted-foreground mt-1">
             {hisCar && String(hisCar.id) !== carId ? <>He drives car <button onClick={() => pickCar(String(hisCar.id))} className="font-bold text-primary hover:underline">{hisCar.code.slice(-4)}</button>. Choose that car, or another month.</> : "Choose the car this driver drove, or another month."}
           </div>
@@ -182,7 +174,7 @@ export default function TaxiSalary() {
               <Row label="Date of joining" value={s.driver.join_date ? fmtDate(s.driver.join_date) : "—"} />
               <Row label="Bank name" value={s.driver.bank_name || "—"} />
               <Row label="A/c No." value={s.driver.bank_account || "—"} />
-              <Row label="Car" value={`${s.car.code}${s.car.model ? ` · ${s.car.model}` : ""}`} />
+              <Row label={s.car.id ? "Car" : "Cars"} value={s.car.id ? `${s.car.code}${s.car.model ? ` · ${s.car.model}` : ""}` : (s.cars?.map((c) => carLabel(c.code)).join(", ") || "All cars")} />
               <Row label="Mobile" value={s.driver.mobile || "—"} />
             </div>
             <div>
@@ -195,6 +187,7 @@ export default function TaxiSalary() {
 
           <h2 className="text-xs font-semibold tracking-widest text-muted-foreground mb-2">PAYMENT</h2>
           <div className="mb-2">
+            {!s.car.id && s.cars?.length > 1 && s.cars.map((c) => <Row key={c.code} muted label={`Car ${carLabel(c.code)}${c.model ? ` · ${c.model}` : ""}: ${c.days_worked} day${c.days_worked === 1 ? "" : "s"}, earning ${inr(c.earning)}`} value={inr(c.driver_earning)} />)}
             <Row label="Total earning in the month" value={inr(s.earning)} />
             <Row label={`Driver earning (${s.driver.share_pct}% of total earning)`} value={inr(s.driver_earning)} />
             <Row label="Less: advances paid" value={`− ${inr(s.advances_total)}`} muted />
@@ -221,20 +214,20 @@ export default function TaxiSalary() {
             <section className="mt-10 print:mt-0 print:[break-before:page]">
               <div className="text-center mb-4 border-t border-border print:border-0 pt-6 print:pt-0">
                 <div className="font-display text-xl font-bold italic">Day-wise details</div>
-                <div className="text-muted-foreground text-xs">{s.driver.name} · {s.car.code} · {monthName(s.month)}{saved ? ` · Slip no. ${saved.id}` : ""}</div>
+                <div className="text-muted-foreground text-xs">{s.driver.name} · {s.car.id ? s.car.code : "all cars"} · {monthName(s.month)}{saved ? ` · Slip no. ${saved.id}` : ""}</div>
               </div>
               <table className="w-full text-xs">
-                <thead><tr className="text-left text-muted-foreground"><th className="py-1">Date</th><th>Day</th><th>Status</th><th className="text-right">Total earning</th><th className="text-right">Driver earning</th><th className="text-right">Advance</th></tr></thead>
+                <thead><tr className="text-left text-muted-foreground"><th className="py-1">Date</th><th>Day</th><th>Status</th><th>Car</th><th className="text-right">Total earning</th><th className="text-right">Driver earning</th><th className="text-right">Advance</th></tr></thead>
                 <tbody>
                   {s.days.map((r) => (
                     <tr key={r.date} className={`border-b border-border ${r.status === "Leave" ? "bg-amber-100" : ""}`}>
-                      <td className="py-1">{fmtDate(r.date, false)}</td><td>{r.day}</td><td>{r.status}</td>
+                      <td className="py-1">{fmtDate(r.date, false)}</td><td>{r.day}</td><td>{r.status}</td><td>{r.car ? carLabel(r.car) : ""}</td>
                       <td className="text-right">{r.total_earning == null ? "" : inr(r.total_earning)}</td><td className="text-right">{r.driver_earning == null ? "" : inr(r.driver_earning)}</td><td className="text-right">{r.advance ? inr(r.advance) : ""}</td>
                     </tr>
                   ))}
-                  {s.days.length === 0 && <tr><td colSpan={6} className="py-4 text-center text-muted-foreground">No entries for this driver on this car in {monthName(s.month)}.</td></tr>}
+                  {s.days.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-muted-foreground">No entries for this driver in {monthName(s.month)}.</td></tr>}
                 </tbody>
-                <tfoot><tr className="font-bold"><td className="py-2" colSpan={3}>TOTAL</td><td className="text-right">{inr(s.earning)}</td><td className="text-right">{inr(s.driver_earning)}</td><td className="text-right">{inr(s.advances_total)}</td></tr></tfoot>
+                <tfoot><tr className="font-bold"><td className="py-2" colSpan={4}>TOTAL</td><td className="text-right">{inr(s.earning)}</td><td className="text-right">{inr(s.driver_earning)}</td><td className="text-right">{inr(s.advances_total)}</td></tr></tfoot>
               </table>
             </section>
           )}
@@ -249,7 +242,7 @@ export default function TaxiSalary() {
             <tbody className="divide-y divide-border">
               {list.map((x) => (
                 <tr key={x.id} className={saved?.id === x.id ? "bg-primary/10" : ""}>
-                  <td className="px-4 py-2.5 font-semibold">{x.id}</td><td>{monthName(x.month)}</td><td>{x.car_code.slice(-4)}</td>
+                  <td className="px-4 py-2.5 font-semibold">{x.id}</td><td>{monthName(x.month)}</td><td>{carLabel(x.car_code)}</td>
                   <td className="text-right">{inr(x.net_payable)}</td><td className="pl-6 text-muted-foreground">{stamp(x.generated_at)}</td>
                   <td className="px-4 text-right whitespace-nowrap"><button onClick={() => open(x.id)} className="text-xs font-bold tracking-wider text-primary hover:underline">VIEW</button><button onClick={() => del(x)} className="ml-4 text-xs font-bold tracking-wider text-destructive hover:underline">DELETE</button></td>
                 </tr>

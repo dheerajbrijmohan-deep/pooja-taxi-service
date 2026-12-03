@@ -176,34 +176,45 @@ function taxi_expense_rows(PDO $pdo, string $from, string $to, ?int $vehicleId =
 //   driver earning = the driver's share (30%) of each worked day's total earning
 //   net payable    = driver earning - advances paid in the month
 // Saved slips keep a copy of this whole array, so later changes to entries or driver details never alter them.
+// vehicleId 0 = all the cars the driver drove in the month (one slip for the driver); otherwise only that car
 function taxi_salary_slip_data(PDO $pdo, int $driverId, int $vehicleId, string $month): array {
     $dq = $pdo->prepare('SELECT * FROM taxi_drivers WHERE id = ?'); $dq->execute([$driverId]); $d = $dq->fetch();
     if (!$d) fail('Choose the driver', 422);
-    $cq = $pdo->prepare('SELECT * FROM taxi_vehicles WHERE id = ?'); $cq->execute([$vehicleId]); $car = $cq->fetch();
-    if (!$car) fail('Choose the car', 422);
+    $car = ['id' => 0, 'code' => 'All cars', 'model' => ''];
+    if ($vehicleId > 0) {
+        $cq = $pdo->prepare('SELECT * FROM taxi_vehicles WHERE id = ?'); $cq->execute([$vehicleId]); $car = $cq->fetch();
+        if (!$car) fail('Choose the car', 422);
+    }
     [$from, $to] = taxi_month_bounds($month);
-    $sheet = taxi_sheet($pdo, $car, $from, $to);
+    $codes = array_column($pdo->query('SELECT id, code FROM taxi_vehicles')->fetchAll(), 'code', 'id');
+    $models = array_column($pdo->query('SELECT id, model FROM taxi_vehicles')->fetchAll(), 'model', 'id');
+    $tq = $pdo->prepare('SELECT * FROM taxi_trips WHERE driver_id = ? AND trip_date >= ? AND trip_date <= ?' . ($vehicleId > 0 ? ' AND vehicle_id = ?' : '') . ' ORDER BY trip_date, id');
+    $tq->execute($vehicleId > 0 ? [$driverId, $from, $to, $vehicleId] : [$driverId, $from, $to]);
     $lq = $pdo->prepare("SELECT entry_date, amount, note FROM taxi_ledger WHERE driver_id = ? AND kind = 'Advance' AND entry_date >= ? AND entry_date <= ? ORDER BY entry_date, id");
     $lq->execute([$driverId, $from, $to]);
     $advances = array_map(fn($l) => ['date' => $l['entry_date'], 'amount' => (float) $l['amount'], 'note' => (string) $l['note']], $lq->fetchAll());
     $advOn = [];
     foreach ($advances as $a) $advOn[$a['date']] = ($advOn[$a['date']] ?? 0) + $a['amount'];
-    $days = []; $earning = 0.0; $share = 0.0; $worked = 0; $leave = 0;
-    foreach ($sheet['rows'] as $r) {
-        if (!$r['trip_id'] || (int) $r['driver_id'] !== $driverId) continue;
-        $row = ['date' => $r['date'], 'day' => date('D', strtotime($r['date'])), 'status' => $r['on_leave'] ? 'Leave' : 'Worked',
-                'total_earning' => $r['on_leave'] ? null : (float) $r['total_earning'], 'driver_earning' => $r['on_leave'] ? null : (float) $r['driver_share'],
-                'advance' => isset($advOn[$r['date']]) ? round($advOn[$r['date']], 2) : null];
-        if ($r['on_leave']) { $leave++; } else { $worked++; $earning += (float) $r['total_earning']; $share += (float) $r['driver_share']; }
-        $days[] = $row;
+    $days = []; $earning = 0.0; $share = 0.0; $worked = 0; $leave = 0; $byCar = [];
+    foreach ($tq->fetchAll() as $t) {
+        $r = taxi_trip_row($t);
+        $vid = (int) ($t['vehicle_id'] ?? 0);
+        $days[] = ['date' => $r['trip_date'], 'day' => date('D', strtotime($r['trip_date'])), 'status' => $r['on_leave'] ? 'Leave' : 'Worked', 'car' => $codes[$vid] ?? '',
+                   'total_earning' => $r['on_leave'] ? null : $r['total_earning'], 'driver_earning' => $r['on_leave'] ? null : $r['driver_share'],
+                   'advance' => isset($advOn[$r['trip_date']]) ? round($advOn[$r['trip_date']], 2) : null];
+        if ($r['on_leave']) { $leave++; continue; }
+        $worked++; $earning += $r['total_earning']; $share += $r['driver_share'];
+        $byCar[$vid] ??= ['code' => $codes[$vid] ?? '', 'model' => $models[$vid] ?? '', 'days_worked' => 0, 'earning' => 0.0, 'driver_earning' => 0.0];
+        $byCar[$vid]['days_worked']++; $byCar[$vid]['earning'] += $r['total_earning']; $byCar[$vid]['driver_earning'] += $r['driver_share'];
     }
     $advTotal = round(array_sum(array_column($advances, 'amount')), 2);
     $share = round($share, 2);
+    $cars = array_values(array_map(fn($c) => ['code' => $c['code'], 'model' => $c['model'], 'days_worked' => $c['days_worked'], 'earning' => round($c['earning'], 2), 'driver_earning' => round($c['driver_earning'], 2)], $byCar));
     return [
         'driver' => ['id' => (int) $d['id'], 'name' => $d['name'], 'mobile' => (string) $d['mobile'], 'share_pct' => (float) $d['share_pct'],
                      'employee_id' => (string) ($d['employee_id'] ?? ''), 'join_date' => $d['join_date'],
                      'bank_name' => (string) ($d['bank_name'] ?? ''), 'bank_account' => (string) ($d['bank_account'] ?? ''), 'ifsc' => (string) ($d['ifsc'] ?? '')],
-        'car' => ['id' => (int) $car['id'], 'code' => $car['code'], 'model' => $car['model']],
+        'car' => ['id' => (int) $car['id'], 'code' => $car['code'], 'model' => $car['model']], 'cars' => $cars,
         'month' => $month, 'from' => $from, 'to' => $to,
         'pay_day' => (new DateTimeImmutable("$month-01", new DateTimeZone('UTC')))->modify('+1 month')->format('Y-m-') . '03',
         'days_worked' => $worked, 'leave_days' => $leave,
@@ -613,18 +624,18 @@ function taxi_route(string $method, string $path, array $user): void {
     if ($path === 'taxi/salary-slips' && $method === 'GET') {
         if (!$admin) fail('Not allowed', 403);
         $q = 'SELECT s.id, s.driver_id, s.vehicle_id, s.month, s.net_payable, s.generated_at, d.name AS driver_name, v.code AS car_code
-              FROM taxi_salary_slips s JOIN taxi_drivers d ON d.id = s.driver_id JOIN taxi_vehicles v ON v.id = s.vehicle_id';
+              FROM taxi_salary_slips s JOIN taxi_drivers d ON d.id = s.driver_id LEFT JOIN taxi_vehicles v ON v.id = s.vehicle_id';
         $args = [];
         if ((int) ($_GET['driver_id'] ?? 0) > 0) { $q .= ' WHERE s.driver_id = ?'; $args[] = (int) $_GET['driver_id']; }
         $st = $pdo->prepare($q . ' ORDER BY s.month DESC, s.id DESC'); $st->execute($args);
         json_out(['slips' => array_map(fn($r) => ['id' => (int) $r['id'], 'driver_id' => (int) $r['driver_id'], 'vehicle_id' => (int) $r['vehicle_id'], 'month' => $r['month'], 'net_payable' => (float) $r['net_payable'],
-            'generated_at' => $r['generated_at'], 'driver_name' => $r['driver_name'], 'car_code' => $r['car_code']], $st->fetchAll())]);
+            'generated_at' => $r['generated_at'], 'driver_name' => $r['driver_name'], 'car_code' => $r['car_code'] ?? 'All cars'], $st->fetchAll())]);
     }
     if ($path === 'taxi/salary-slips' && $method === 'POST') { // generate = work it out now and keep a permanent copy
         if (!$admin) fail('Not allowed', 403);
         $b = body();
         $slip = taxi_salary_slip_data($pdo, (int) ($b['driver_id'] ?? 0), (int) ($b['vehicle_id'] ?? 0), (string) ($b['month'] ?? ''));
-        if ($slip['days_worked'] + $slip['leave_days'] === 0) fail("No entries for {$slip['driver']['name']} on car " . substr($slip['car']['code'], -4) . " in {$slip['month']}. Choose the car this driver drove.", 422);
+        if ($slip['days_worked'] + $slip['leave_days'] === 0) fail("No entries for {$slip['driver']['name']} in {$slip['month']}" . ($slip['car']['id'] ? ' on car ' . substr($slip['car']['code'], -4) . '. Choose All cars or the car this driver drove.' : '.'), 422);
         $now = gmdate('Y-m-d H:i:s');
         $pdo->prepare('INSERT INTO taxi_salary_slips (driver_id, vehicle_id, month, net_payable, data, generated_at, generated_by) VALUES (?,?,?,?,?,?,?)')
             ->execute([$slip['driver']['id'], $slip['car']['id'], $slip['month'], $slip['net_payable'], json_encode($slip, JSON_UNESCAPED_UNICODE), $now, $user['id']]);
