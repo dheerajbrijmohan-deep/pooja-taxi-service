@@ -260,6 +260,7 @@ CREATE TABLE IF NOT EXISTS taxi_trips (
   toll_cash REAL NOT NULL DEFAULT 0,
   toll_online REAL NOT NULL DEFAULT 0,
   leave_reason TEXT NOT NULL DEFAULT '',
+  petrol_driver_amount REAL NOT NULL DEFAULT 0,
   petrol_ltr REAL NOT NULL DEFAULT 0,
   petrol_amount REAL NOT NULL DEFAULT 0,
   total_earning REAL NOT NULL DEFAULT 0,

@@ -58,7 +58,8 @@ function taxi_trip_row(array $r, array $advanceOn = []): array {
     $parking = (float) ($r['parking'] ?? 0);
     $cng2 = (float) ($r['cng2_amount'] ?? 0); // the day's second CNG fill, paid by the driver from the trip money (the first is paid by the owner by UPI)
     $tollCash = (float) ($r['toll_cash'] ?? 0); $tollOnline = (float) ($r['toll_online'] ?? 0); // toll taken back from the customer: not earning, handed over with the day's cash / online
-    $cash = round(max(0, (float) $r['payout'] - ((float) $r['online_transfer'] + $parking + $cng2)) + $tollCash, 2); // cash to collect = payout - (online + parking + CNG the driver paid) + toll received in cash
+    $petrolDriver = (float) ($r['petrol_driver_amount'] ?? 0); // petrol the driver paid out of the day's payout
+    $cash = round(max(0, (float) $r['payout'] - ((float) $r['online_transfer'] + $parking + $cng2 + $petrolDriver)) + $tollCash, 2); // cash to collect = payout - (online + parking + fuel the driver paid) + toll received in cash
     $received = $cash; // cash received is always the same as cash to collect
     return [
         'id' => (int) $r['id'], 'trip_date' => $r['trip_date'], 'driver_id' => (int) $r['driver_id'], 'vehicle_id' => $r['vehicle_id'] === null ? null : (int) $r['vehicle_id'],
@@ -67,7 +68,7 @@ function taxi_trip_row(array $r, array $advanceOn = []): array {
         'km' => $r['start_km'] !== null && $r['end_km'] !== null ? round((float) $r['end_km'] - (float) $r['start_km'], 1) : 0.0,
         'cng_kg' => (float) $r['cng_kg'], 'cng_amount' => (float) $r['cng_amount'],
         'toll_cash' => $tollCash, 'toll_online' => $tollOnline, 'toll' => round($tollCash + $tollOnline, 2),
-        'cng2_kg' => (float) ($r['cng2_kg'] ?? 0), 'cng2_amount' => $cng2, 'cng1_kg' => round((float) $r['cng_kg'] - (float) ($r['cng2_kg'] ?? 0), 2), 'cng1_amount' => round((float) $r['cng_amount'] - $cng2, 2), 'petrol_ltr' => (float) $r['petrol_ltr'], 'petrol_amount' => (float) $r['petrol_amount'],
+        'cng2_kg' => (float) ($r['cng2_kg'] ?? 0), 'cng2_amount' => $cng2, 'cng1_kg' => round((float) $r['cng_kg'] - (float) ($r['cng2_kg'] ?? 0), 2), 'cng1_amount' => round((float) $r['cng_amount'] - $cng2, 2), 'petrol_ltr' => (float) $r['petrol_ltr'], 'petrol_amount' => (float) $r['petrol_amount'], 'petrol_driver_amount' => $petrolDriver,
         'cash_received' => $received,
         'total_earning' => $earning, 'payout' => (float) $r['payout'], 'online_transfer' => (float) $r['online_transfer'], 'supplies' => (float) $r['supplies'], 'parking' => $parking, 'advance' => (float) ($advanceOn[$r['driver_id'] . '|' . $r['trip_date']] ?? 0), 'other_items' => json_decode((string) ($r['other_items'] ?? ''), true) ?: [],
         'share_pct' => (float) $r['share_pct'], 'on_leave' => (bool) $r['on_leave'], 'leave_reason' => (string) ($r['leave_reason'] ?? ''), 'notes' => $r['notes'],
@@ -259,17 +260,20 @@ function taxi_trip_clean(PDO $pdo, array $in): array {
     $cng2Amt = taxi_num($in['cng2_amount'] ?? 0, 'second CNG fill amount');
     $cng2Kg = taxi_num($in['cng2_kg'] ?? 0, 'second CNG fill quantity', 1000);
     if ($cng2Amt > taxi_num($in['cng_amount'] ?? 0, 'CNG amount') || $cng2Kg > taxi_num($in['cng_kg'] ?? 0, 'CNG quantity', 1000)) fail('The second CNG fill cannot be more than the day\'s total CNG', 422);
-    if ($payout > 0 && $online + $parking + $cng2Amt > $payout) fail('Online transfer, parking and the CNG the driver paid cannot be more than the payout', 422); // payout may still be empty while the day is being filled in
+    $petrolAmt = taxi_num($in['petrol_amount'] ?? 0, 'petrol amount');
+    $petrolDriver = taxi_num($in['petrol_driver_amount'] ?? 0, 'petrol paid by the driver');
+    if ($petrolDriver > $petrolAmt) fail('The petrol the driver paid cannot be more than the petrol amount', 422);
+    if ($payout > 0 && $online + $parking > $payout) fail('Online transfer and parking cannot be more than the payout', 422); // payout may still be empty while the day is being filled in; fuel the driver paid may be more than the cash left (the owner then pays him the difference)
     $received = null; // cash received is not typed in: it always equals cash to collect
     if ($leave) { // a leave day has no run, earning or fuel
-        return [$date, (int) $d['id'], $vehicleId, $shift, '', '', null, null, 0, 0, 0, 0, 0, 0, 0, 0, '', (float) $d['share_pct'], null, 1, $notes, 0.0, 0, 0, 0, 0, $reason];
+        return [$date, (int) $d['id'], $vehicleId, $shift, '', '', null, null, 0, 0, 0, 0, 0, 0, 0, 0, '', (float) $d['share_pct'], null, 1, $notes, 0.0, 0, 0, 0, 0, $reason, 0];
     }
     // other expenses: a list of items, or (older callers) a single amount
     if (array_key_exists('other_items', $in)) { [$items, $suppliesTotal] = taxi_other_items($in['other_items']); }
     else { $items = []; $suppliesTotal = taxi_num($in['supplies'] ?? 0, 'other expenses'); }
     return [$date, (int) $d['id'], $vehicleId, $shift, taxi_time($in['in_time'] ?? '', 'in time'), taxi_time($in['out_time'] ?? '', 'out time'), $start, $end,
         taxi_num($in['cng_kg'] ?? 0, 'CNG quantity', 1000), taxi_num($in['cng_amount'] ?? 0, 'CNG amount'), taxi_num($in['petrol_ltr'] ?? 0, 'petrol litres', 1000), taxi_num($in['petrol_amount'] ?? 0, 'petrol amount'),
-        $earning, $payout, $online, $suppliesTotal, $items ? json_encode($items, JSON_UNESCAPED_UNICODE) : '', (float) $d['share_pct'], $received, 0, $notes, $parking, $cng2Kg, $cng2Amt, $tollCash, $tollOnline, ''];
+        $earning, $payout, $online, $suppliesTotal, $items ? json_encode($items, JSON_UNESCAPED_UNICODE) : '', (float) $d['share_pct'], $received, 0, $notes, $parking, $cng2Kg, $cng2Amt, $tollCash, $tollOnline, '', $petrolDriver];
 }
 
 // ?from=&to= (reports) or ?month= (dashboard)
@@ -502,13 +506,13 @@ function taxi_route(string $method, string $path, array $user): void {
         $adv = taxi_advances_by_day($pdo);
         json_out(['trips' => array_map(fn($r) => taxi_trip_row($r, $adv), $st->fetchAll())]);
     }
-    $cols = 'trip_date,driver_id,vehicle_id,shift,in_time,out_time,start_km,end_km,cng_kg,cng_amount,petrol_ltr,petrol_amount,total_earning,payout,online_transfer,supplies,other_items,share_pct,cash_received,on_leave,notes,parking,cng2_kg,cng2_amount,toll_cash,toll_online,leave_reason';
+    $cols = 'trip_date,driver_id,vehicle_id,shift,in_time,out_time,start_km,end_km,cng_kg,cng_amount,petrol_ltr,petrol_amount,total_earning,payout,online_transfer,supplies,other_items,share_pct,cash_received,on_leave,notes,parking,cng2_kg,cng2_amount,toll_cash,toll_online,leave_reason,petrol_driver_amount';
     if ($method === 'POST' && $path === 'taxi/trips') {
         $b = body();
         $v = taxi_trip_clean($pdo, $b);
         $dup = $pdo->prepare('SELECT 1 FROM taxi_trips WHERE driver_id = ? AND trip_date = ?'); $dup->execute([$v[1], $v[0]]);
         if ($dup->fetch()) fail($admin ? 'This driver already has an entry for that day. Edit it instead.' : 'An entry for this driver on that day is already saved and locked. Ask the admin to change it.', 409);
-        $pdo->prepare("INSERT INTO taxi_trips ($cols,created_by) VALUES (" . implode(',', array_fill(0, 28, '?')) . ')')->execute([...$v, $user['id']]);
+        $pdo->prepare("INSERT INTO taxi_trips ($cols,created_by) VALUES (" . implode(',', array_fill(0, 29, '?')) . ')')->execute([...$v, $user['id']]);
         $newId = (int) $pdo->lastInsertId();
         taxi_set_day_advance($pdo, (int) $v[1], $v[0], $b, (int) $user['id']);
         $st = $pdo->prepare('SELECT * FROM taxi_trips WHERE id = ?'); $st->execute([$newId]);

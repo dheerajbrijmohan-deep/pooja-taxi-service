@@ -262,6 +262,7 @@ CREATE TABLE IF NOT EXISTS taxi_trips (
   toll_cash DECIMAL(10,2) NOT NULL DEFAULT 0,
   toll_online DECIMAL(10,2) NOT NULL DEFAULT 0,
   leave_reason VARCHAR(30) NOT NULL DEFAULT '',
+  petrol_driver_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   petrol_ltr DECIMAL(8,2) NOT NULL DEFAULT 0,
   petrol_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   total_earning DECIMAL(10,2) NOT NULL DEFAULT 0,

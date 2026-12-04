@@ -35,7 +35,7 @@ function ta_rows(PDO $pdo, array $car, string $from, string $to): array {
         $dep = $t['deposited_on'] !== null;
         $rows[] = ['trip_id' => $r['id'], 'date' => $t['trip_date'], 'driver_name' => $drivers[$r['driver_id']] ?? '', 'total_earning' => $r['total_earning'], 'payout' => $r['payout'],
             'driver_share' => $r['driver_share'], 'cng_amount' => $r['cng_amount'], 'petrol_amount' => $r['petrol_amount'], 'management' => $mgmt, 'profit' => $profit,
-            'ready' => $r['payout'] > 0, // the day is complete enough to deposit once its payout is in
+            'ready' => $r['payout'] > 0 || $t['trip_date'] < date('Y-m-d'), // the day is complete enough once its payout is in; a finished day with no payout (the car ran empty, its fuel is still a cost) counts too
             'deposited_on' => $t['deposited_on'], 'deposited_amount' => $dep ? (float) $t['deposited_amount'] : null,
             'changed' => $dep && abs((float) $t['deposited_amount'] - $profit) > 0.005]; // the day was edited after it was deposited
     }
