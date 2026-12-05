@@ -6,12 +6,13 @@ import DueList from "../components/DueList.jsx";
 import TaxiLedgerForm from "../components/TaxiLedgerForm.jsx";
 import TaxiSetup from "../components/TaxiSetup.jsx";
 import TaxiTripForm from "../components/TaxiTripForm.jsx";
+import EarningBars from "../components/EarningBars.jsx";
+import TaxiInsights from "../components/TaxiInsights.jsx";
 import { fmtDate, money, todayIST } from "../lib/format.js";
 
 const monthLabel = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1, 1)).toLocaleDateString("en-IN", { timeZone: "UTC", month: "long", year: "numeric" });
 const shiftMonth = (m, n) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const last4 = (code) => code.slice(-4);
-const niceMax = (n) => { if (n <= 4) return 4; const p = 10 ** Math.floor(Math.log10(n)); return [1, 2, 2.5, 5, 10].find((x) => x * p >= n) * p; };
 
 function Stat({ label, value, sub, tone = "" }) {
   return (
@@ -19,37 +20,6 @@ function Stat({ label, value, sub, tone = "" }) {
       <div className="text-[11px] font-semibold tracking-widest text-muted-foreground">{label}</div>
       <div className={`font-display text-3xl font-bold mt-1 whitespace-nowrap ${tone}`}>{value}</div>
       {sub && <div className="text-xs text-muted-foreground mt-1">{sub}</div>}
-    </div>
-  );
-}
-
-function EarningBars({ daily, today }) {
-  const [hover, setHover] = useState(null);
-  const max = niceMax(Math.max(...daily.map((d) => d.earning), 1));
-  const W = 960, H = 220, padL = 52, padB = 26, padT = 14;
-  const plotW = W - padL - 6, plotH = H - padB - padT, bw = plotW / daily.length;
-  const total = daily.reduce((a, d) => a + d.earning, 0);
-  const shown = hover != null ? daily[hover] : null;
-  return (
-    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
-      <h2 className="text-xs font-semibold tracking-widest text-muted-foreground">DAILY EARNING</h2>
-      <p className="font-semibold mt-1 mb-3" aria-live="polite">{shown ? `${fmtDate(shown.date)} · ${money(shown.earning)}` : `${money(total)} this month`}</p>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Daily earning bars" onMouseLeave={() => setHover(null)}>
-        {[0, 0.5, 1].map((t) => {
-          const y = padT + plotH * (1 - t);
-          return <g key={t}><line x1={padL} x2={W} y1={y} y2={y} stroke="currentColor" opacity="0.1" /><text x={padL - 6} y={y + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.6">{money(max * t)}</text></g>;
-        })}
-        {daily.map((d, i) => {
-          const h = (d.earning / max) * plotH;
-          return (
-            <g key={d.date} onMouseEnter={() => setHover(i)}>
-              <rect x={padL + i * bw} y={padT} width={bw} height={plotH} fill="transparent" />
-              <rect x={padL + i * bw + 2} y={padT + plotH - h} width={Math.max(bw - 4, 1)} height={h} rx="2" className={d.date > today ? "fill-muted" : "fill-primary"} opacity={hover == null || hover === i ? 1 : 0.5} />
-              {(i === 0 || (i + 1) % 5 === 0) && <text x={padL + i * bw + bw / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="currentColor" opacity="0.6">{+d.date.slice(8)}</text>}
-            </g>
-          );
-        })}
-      </svg>
     </div>
   );
 }
@@ -150,6 +120,8 @@ export default function Taxi() {
             <Stat label="OTHER EXPENSES" value={money(t.supplies)} sub="parking, puncture…" />
           </div>
 
+          {trips && <TaxiInsights trips={trips} vehicles={vehicles} drivers={drivers} month={month} today={today} />}
+
           <h2 className="text-xs font-semibold tracking-widest text-muted-foreground mb-3">VEHICLES</h2>
           <div className="grid md:grid-cols-3 gap-4 mb-8">
             {sum.vehicles.filter((v) => v.active || v.earning > 0).map((v) => (
@@ -182,9 +154,10 @@ export default function Taxi() {
                   <dt className="text-muted-foreground">Salary paid</dt><dd className="text-right">− {money(d.paid)}</dd>
                 </dl>
                 <div className="mt-3 pt-3 border-t border-border flex items-baseline justify-between">
-                  <span className="text-xs font-semibold tracking-widest text-muted-foreground">BALANCE DUE (ALL TIME)</span>
+                  <span className="text-xs font-semibold tracking-widest text-muted-foreground" title="Earned since the last payday, less advances and damages from then">DUE ON PAYDAY · {fmtDate(d.next_payday, false).toUpperCase()}</span>
                   <span className={`font-display text-2xl font-bold ${d.balance < 0 ? "text-destructive" : ""}`}>{money(d.balance)}</span>
                 </div>
+                <p className="text-[11px] text-muted-foreground mt-1">Earned from {fmtDate(d.due_from, false)} till today, less advances and damages from then. Paid on the 3rd of the month.</p>
               </div>
             ))}
             {!sum.drivers.length && <p className="text-sm text-muted-foreground">No drivers yet.{isAdmin ? " Add them under Setup." : " Ask the owner to add them."}</p>}

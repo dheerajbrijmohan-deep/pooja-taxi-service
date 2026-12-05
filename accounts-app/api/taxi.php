@@ -336,13 +336,28 @@ function taxi_summary(PDO $pdo, string $month): array {
         }
         unset($dr);
     }
+    // Salaries are paid on the 3rd of every month for the month before. What is still due is what drivers earned since the 1st of the month of the last payday,
+    // less the advances and damages dated from then (earlier ones were taken off on the slip that was paid). A "Salary paid" entry dated after the payday also counts.
+    $paydayDay = 3; $tdy = date('Y-m-d');
+    $lastPay = (int) date('j') >= $paydayDay ? date('Y-m-') . sprintf('%02d', $paydayDay) : date('Y-m-', strtotime('first day of last month')) . sprintf('%02d', $paydayDay);
+    $dueFrom = substr($lastPay, 0, 8) . '01';
+    $nextPay = date('Y-m-d', strtotime($lastPay . ' +1 month'));
     foreach ($pdo->query('SELECT driver_id, trip_date, total_earning, share_pct FROM taxi_trips WHERE on_leave = 0')->fetchAll() as $r) {
-        if (isset($drivers[(int) $r['driver_id']])) $drivers[(int) $r['driver_id']]['earned_total'] += round((float) $r['total_earning'] * (float) $r['share_pct'] / 100, 2);
+        if (!isset($drivers[(int) $r['driver_id']])) continue;
+        $sh = round((float) $r['total_earning'] * (float) $r['share_pct'] / 100, 2);
+        $drivers[(int) $r['driver_id']]['earned_total'] += $sh;
+        if ($r['trip_date'] >= $dueFrom) $drivers[(int) $r['driver_id']]['due_earned'] = ($drivers[(int) $r['driver_id']]['due_earned'] ?? 0) + $sh;
+    }
+    foreach ($pdo->query('SELECT driver_id, kind, entry_date, amount FROM taxi_ledger')->fetchAll() as $l) {
+        $i = (int) $l['driver_id']; if (!isset($drivers[$i])) continue;
+        if (in_array($l['kind'], ['Advance', 'Damage'], true) && $l['entry_date'] >= $dueFrom) $drivers[$i]['due_less'] = ($drivers[$i]['due_less'] ?? 0) + (float) $l['amount'];
+        if ($l['kind'] === 'Salary paid' && $l['entry_date'] > $lastPay) $drivers[$i]['due_less'] = ($drivers[$i]['due_less'] ?? 0) + (float) $l['amount'];
     }
     foreach ($drivers as &$dr) {
-        $dr['balance'] = round($dr['earned_total'] - ($dr['all_advances'] ?? 0) - ($dr['all_damages'] ?? 0) - ($dr['all_paid'] ?? 0), 2);
+        $dr['balance'] = round(($dr['due_earned'] ?? 0) - ($dr['due_less'] ?? 0), 2); // due on the next payday
+        $dr['next_payday'] = $nextPay; $dr['due_from'] = $dueFrom;
         foreach (['earning', 'share', 'advances', 'damages', 'paid', 'earned_total'] as $k) $dr[$k] = round($dr[$k], 2);
-        unset($dr['all_advances'], $dr['all_damages'], $dr['all_paid']);
+        unset($dr['all_advances'], $dr['all_damages'], $dr['all_paid'], $dr['due_earned'], $dr['due_less']);
     }
     unset($dr);
     $exSupp = 0.0; $partnerAdj = 0.0; // a car that belongs to someone else counts only the management's cut as Pooja Taxi's gain
@@ -427,6 +442,7 @@ function taxi_route(string $method, string $path, array $user): void {
             if ($method === 'POST') {
                 $dup = $pdo->prepare('SELECT 1 FROM taxi_vehicles WHERE code = ?'); $dup->execute([$code]);
                 if ($dup->fetch()) fail('That vehicle is already added', 409);
+                if ($assigned !== null) $pdo->prepare('UPDATE taxi_vehicles SET driver_id = NULL WHERE driver_id = ?')->execute([$assigned]); // a driver has one car
                 $pdo->prepare('INSERT INTO taxi_vehicles (code, model, emi_per_day, run_day_charge, mgmt_cut_pct, maintenance_per_day, active, driver_id) VALUES (?,?,?,?,?,?,1,?)')->execute([$code, $model, $emi, $runCharge, $cutPct, $maintDay, $assigned]);
                 $st = $pdo->prepare('SELECT * FROM taxi_vehicles WHERE id = ?'); $st->execute([(int) $pdo->lastInsertId()]);
                 json_out(['vehicle' => taxi_vehicle_row($st->fetch())], 201);
@@ -438,6 +454,7 @@ function taxi_route(string $method, string $path, array $user): void {
                 if ($method === 'PUT') {
                     $dup = $pdo->prepare('SELECT 1 FROM taxi_vehicles WHERE code = ? AND id <> ?'); $dup->execute([$code, $id]);
                     if ($dup->fetch()) fail('That vehicle is already added', 409);
+                    if ($assigned !== null) $pdo->prepare('UPDATE taxi_vehicles SET driver_id = NULL WHERE driver_id = ? AND id <> ?')->execute([$assigned, $id]); // a driver has one car
                     $pdo->prepare('UPDATE taxi_vehicles SET code=?, model=?, emi_per_day=?, run_day_charge=?, mgmt_cut_pct=?, maintenance_per_day=?, active=?, driver_id=? WHERE id=?')->execute([$code, $model, $emi, $runCharge, $cutPct, $maintDay, !empty($b['active']) ? 1 : 0, $assigned, $id]);
                     $st->execute([$id]);
                     json_out(['vehicle' => taxi_vehicle_row($st->fetch())]);
@@ -492,6 +509,12 @@ function taxi_route(string $method, string $path, array $user): void {
 
     // ---------------------------------------------------------------- daily trips
     if ($method === 'GET' && $path === 'taxi/summary') json_out(taxi_summary($pdo, (string) ($_GET['month'] ?? date('Y-m'))));
+    if ($method === 'GET' && $path === 'taxi/last-reading') { // where the car's meter stood at the end of its latest day on or before the given date: the next day's start reading
+        $vid = (int) ($_GET['vehicle_id'] ?? 0); $on = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date'] ?? '')) ? $_GET['date'] : date('Y-m-d');
+        $q = $pdo->prepare('SELECT end_km, trip_date FROM taxi_trips WHERE vehicle_id = ? AND on_leave = 0 AND end_km IS NOT NULL AND trip_date <= ? ORDER BY trip_date DESC, id DESC LIMIT 1');
+        $q->execute([$vid, $on]); $r = $q->fetch();
+        json_out(['end_km' => $r ? (float) $r['end_km'] : null, 'trip_date' => $r['trip_date'] ?? null]);
+    }
     if ($method === 'GET' && $path === 'taxi/other-items') { // expense names used before, most used first, for the dropdown
         $count = [];
         foreach ($pdo->query("SELECT other_items FROM taxi_trips WHERE other_items IS NOT NULL AND other_items <> ''")->fetchAll() as $r)

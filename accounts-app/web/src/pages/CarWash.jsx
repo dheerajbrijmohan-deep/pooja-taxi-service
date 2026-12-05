@@ -63,6 +63,13 @@ export default function CarWash() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Esc closes whichever of the two boxes is open (the settle box first)
+  useEffect(() => {
+    if (!creditOpen && !settle) return;
+    const onKey = (e) => { if (e.key !== "Escape") return; if (settle) { if (!settling) setSettle(null); } else setCreditOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [creditOpen, settle, settling]);
 
   const today = stats?.today ?? todayIST();
 

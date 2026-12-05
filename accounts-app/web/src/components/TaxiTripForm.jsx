@@ -13,7 +13,7 @@ const NUM = ["start_km", "end_km", "petrol_ltr", "petrol_amount", "total_earning
 
 const blank = (drivers, vehicles, last) => ({
   trip_date: todayIST(), driver_id: String(last?.driver_id ?? drivers[0]?.id ?? ""), vehicle_id: String(last?.vehicle_id ?? vehicles[0]?.id ?? ""),
-  shift: "Day", in_time: "", out_time: "", start_km: last?.end_km != null ? String(last.end_km) : "", end_km: "", petrol_ltr: "", petrol_amount: "", petrol_by: "owner",
+  shift: "Day", in_time: "", out_time: "", start_km: "", end_km: "", petrol_ltr: "", petrol_amount: "", petrol_by: "owner",
   total_earning: "", payout: "", online_transfer: "", parking: "", toll_cash: "", toll_online: "", advance: "", on_leave: false, leave_reason: "Leave", notes: "",
 });
 const LEAVE_REASONS = ["Leave", "Driver not available", "Vehicle damage", "Vehicle under servicing"];
@@ -60,8 +60,17 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
   }, [onClose]);
 
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
-  // choosing a car on a new entry picks the driver assigned to that car
+  // the car and the driver go together on a new entry (the owner assigns them under Setup): choosing one picks the other
   const setCar = (e) => { const id = e.target.value; const car = vehicles.find((v) => String(v.id) === id); setF((p) => ({ ...p, vehicle_id: id, ...(!trip && car?.driver_id ? { driver_id: String(car.driver_id) } : {}) })); };
+  const setDriver = (e) => { const id = e.target.value; const car = vehicles.find((v) => v.active && String(v.driver_id) === id); setF((p) => ({ ...p, driver_id: id, ...(!trip && car ? { vehicle_id: String(car.id) } : {}) })); };
+  // the start reading is the car's last end reading (on or before the entry's date), until it is typed in by hand
+  const startTyped = useRef(!!trip || preset?.start_km != null);
+  useEffect(() => {
+    if (trip || startTyped.current || !f.vehicle_id) return;
+    let live = true;
+    api(`taxi/last-reading?vehicle_id=${f.vehicle_id}&date=${f.trip_date}`).then((r) => { if (live && !startTyped.current) setF((p) => ({ ...p, start_km: r.end_km != null ? String(r.end_km) : "" })); }).catch(() => {});
+    return () => { live = false; };
+  }, [f.vehicle_id, f.trip_date]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = (k) => Number(f[k]) || 0;
   const driver = drivers.find((d) => String(d.id) === f.driver_id);
   const pct = trip && String(trip.driver_id) === f.driver_id ? trip.share_pct : driver?.share_pct ?? 30;
@@ -112,8 +121,8 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
 
   const L = ({ id, children }) => <label htmlFor={id} className="text-sm font-semibold mb-1 block">{children}</label>;
   // a plain function (not a component): a component created inside this form would be rebuilt on every keystroke and the cursor would be lost after each digit
-  const num = (k, label, { step = "0.01", hint } = {}) => (
-    <div key={k}><L id={`tt-${k}`}>{label}</L><input id={`tt-${k}`} type="number" min="0" step={step} inputMode="decimal" className={field} value={f[k]} onChange={set(k)} />{hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}</div>
+  const num = (k, label, { step = "0.01", hint, onType } = {}) => (
+    <div key={k}><L id={`tt-${k}`}>{label}</L><input id={`tt-${k}`} type="number" min="0" step={step} inputMode="decimal" className={field} value={f[k]} onChange={(e) => { onType?.(); set(k)(e); }} />{hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}</div>
   );
 
   return (
@@ -124,7 +133,7 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
           <div><L id="tt-date">Date</L><DateInput id="tt-date" className={field} value={f.trip_date} max={todayIST()} fromYear={2024} onChange={(v) => setF((p) => ({ ...p, trip_date: v }))} required /></div>
           <div>
             <L id="tt-driver">Driver</L>
-            <select id="tt-driver" className={field} value={f.driver_id} onChange={set("driver_id")} required>
+            <select id="tt-driver" className={field} value={f.driver_id} onChange={setDriver} required>
               {drivers.filter((d) => d.active || String(d.id) === f.driver_id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </div>
@@ -157,7 +166,7 @@ export default function TaxiTripForm({ trip, drivers, vehicles, last, preset, on
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div><L id="tt-out">Out-Time</L><TimeInput id="tt-out" className={field} value={f.out_time} onChange={(v) => setF((p) => ({ ...p, out_time: v }))} onPartial={(x) => setUnfinished((u) => (u.out === x ? u : { ...u, out: x }))} /><p className="text-xs text-muted-foreground mt-1">car leaves</p></div>
               <div><L id="tt-in">In-Time</L><TimeInput id="tt-in" className={field} value={f.in_time} onChange={(v) => setF((p) => ({ ...p, in_time: v }))} onPartial={(x) => setUnfinished((u) => (u.in === x ? u : { ...u, in: x }))} /><p className="text-xs text-muted-foreground mt-1">car comes back</p></div>
-              {num("start_km", "Start reading", { step: "0.1" })}
+              {num("start_km", "Start reading", { step: "0.1", hint: !trip && !startTyped.current && f.start_km ? "the car's last end reading" : "", onType: () => { startTyped.current = true; } })}
               {num("end_km", "End reading", { step: "0.1", hint: km != null ? (km < 0 ? "Less than start" : `${km} km run`) : "" })}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

@@ -168,7 +168,7 @@ export default function TaxiDriverDetail() {
           <Fact label="Left on">{d.leave_date && fmtDate(d.leave_date)}</Fact>
           <Fact label="Share of daily earning">{`${d.share_pct}%`}</Fact>
           <Fact label="Drives">{data.cars.length ? data.cars.map((c) => c.code.slice(-4)).join(", ") : ""}</Fact>
-          <Fact label="Balance due (all time)">{data.money && <span className="font-bold">{money(data.money.balance)}</span>}</Fact>
+          <Fact label="Due on next payday">{data.money && <span className="font-bold">{money(data.money.balance)}</span>}</Fact>
           <Fact label="This month">{data.money && `${data.money.month_days} day${data.money.month_days === 1 ? "" : "s"} · earned ${money(data.money.month_share)}`}</Fact>
         </Card>
 

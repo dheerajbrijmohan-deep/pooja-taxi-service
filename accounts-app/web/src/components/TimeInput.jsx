@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 // A time box with the fixed pattern  hh:mm AM  (e.g. 09:30 PM).
 //  - type the hour: after 2 digits the cursor jumps past the colon to the minutes (a first digit of 3-9 is read as 03-09 and jumps at once)
-//  - type the minutes, press Tab: the cursor moves to AM/PM; type A or P (or use the arrow keys); press Tab again to go to the next field
+//  - type the minutes: after 2 digits the cursor moves on to AM/PM by itself; type A or P (or use the up/down arrow keys); press Tab to go to the next field
 //  - Shift+Tab goes back the same way. The hour may also be typed in 24-hour style (21 becomes 09 PM).
 // The value handed to the form is "HH:MM" (24-hour), or "" until the time is complete.
 const SEG = [[0, 2], [3, 5], [6, 8]];
@@ -38,8 +38,8 @@ function digit(s, seg, d) {
   }
   if (seg === 1) {
     let m = s.m.length === 2 ? "" : s.m;
-    if (m === "") { if (d <= 5) s.m = String(d); else s.m = "0" + d; return [s, 1]; }
-    s.m = m + d; return [s, 1];
+    if (m === "") { if (d <= 5) { s.m = String(d); return [s, 1]; } s.m = "0" + d; return [s, 2]; } // 6-9 can only be the units of 06-09: the minutes are complete
+    s.m = m + d; return [s, 2]; // two minute digits typed: on to AM/PM
   }
   return [s, 2];
 }
